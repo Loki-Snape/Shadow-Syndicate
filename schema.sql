@@ -1,0 +1,102 @@
+-- Shadow Syndicate Database Schema
+-- Stage 0 Initial Schema Setup
+
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- USERS TABLE
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    credits BIGINT NOT NULL DEFAULT 1000 CHECK (credits >= 0),
+    reputation INT NOT NULL DEFAULT 0,
+    role VARCHAR(20) NOT NULL DEFAULT 'USER',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- AGENTS TABLE
+CREATE TABLE IF NOT EXISTS agents (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(50) NOT NULL,
+    class VARCHAR(30) NOT NULL, -- e.g. Netrunner, Enforcer, Infiltrator
+    level INT NOT NULL DEFAULT 1,
+    experience INT NOT NULL DEFAULT 0,
+    health INT NOT NULL DEFAULT 100,
+    max_health INT NOT NULL DEFAULT 100,
+    energy INT NOT NULL DEFAULT 100,
+    max_energy INT NOT NULL DEFAULT 100,
+    hack_stat INT NOT NULL DEFAULT 10,
+    stealth_stat INT NOT NULL DEFAULT 10,
+    combat_stat INT NOT NULL DEFAULT 10,
+    status VARCHAR(20) NOT NULL DEFAULT 'IDLE', -- IDLE, ON_RAID, RECOVERING
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- MARKET ITEMS TABLE
+CREATE TABLE IF NOT EXISTS market_items (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    description TEXT,
+    type VARCHAR(30) NOT NULL, -- WEAPON, CYBERWARE, CONSUMABLE, GADGET
+    price BIGINT NOT NULL CHECK (price >= 0),
+    stat_bonus_hack INT NOT NULL DEFAULT 0,
+    stat_bonus_stealth INT NOT NULL DEFAULT 0,
+    stat_bonus_combat INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- USER INVENTORY TABLE
+CREATE TABLE IF NOT EXISTS user_inventory (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    item_id INT NOT NULL REFERENCES market_items(id) ON DELETE CASCADE,
+    quantity INT NOT NULL DEFAULT 1 CHECK (quantity > 0),
+    equipped_agent_id INT REFERENCES agents(id) ON DELETE SET NULL,
+    acquired_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- RAIDS TABLE
+CREATE TABLE IF NOT EXISTS raids (
+    id SERIAL PRIMARY KEY,
+    title VARCHAR(100) NOT NULL,
+    description TEXT,
+    difficulty VARCHAR(20) NOT NULL, -- EASY, MEDIUM, HARD, NIGHTMARE
+    min_level INT NOT NULL DEFAULT 1,
+    energy_cost INT NOT NULL DEFAULT 10,
+    credit_reward BIGINT NOT NULL DEFAULT 100,
+    exp_reward INT NOT NULL DEFAULT 50,
+    duration_seconds INT NOT NULL DEFAULT 300,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- RAID LOGS TABLE
+CREATE TABLE IF NOT EXISTS raid_logs (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    agent_id INT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    raid_id INT NOT NULL REFERENCES raids(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL, -- IN_PROGRESS, SUCCESS, FAILED
+    started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMPTZ
+);
+
+-- TRANSACTIONS TABLE
+CREATE TABLE IF NOT EXISTS transactions (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    amount BIGINT NOT NULL,
+    type VARCHAR(30) NOT NULL, -- MARKET_PURCHASE, RAID_REWARD, SYSTEM
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- INDEXES FOR PERFORMANCE
+CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_agents_user_id ON agents(user_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_user_id ON user_inventory(user_id);
+CREATE INDEX IF NOT EXISTS idx_raid_logs_user_id ON raid_logs(user_id);
+CREATE INDEX IF NOT EXISTS idx_transactions_user_id ON transactions(user_id);

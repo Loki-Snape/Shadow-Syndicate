@@ -1,0 +1,93 @@
+const db = require('../config/db');
+
+function getRandomStat(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+exports.getDashboard = async (req, res) => {
+  try {
+    const userId = req.session.userId;
+
+    const userResult = await db.query(
+      'SELECT id, username, email, credits, reputation, role FROM users WHERE id = $1',
+      [userId]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.redirect('/login');
+    }
+
+    const user = userResult.rows[0];
+
+    const agentsResult = await db.query(
+      'SELECT *, hack_stat AS hacking_power FROM agents WHERE user_id = $1 ORDER BY created_at DESC',
+      [userId]
+    );
+
+    res.render('dashboard', {
+      user,
+      agents: agentsResult.rows,
+      error: req.query.error || null,
+      success: req.query.success || null,
+    });
+  } catch (err) {
+    console.error('Error loading dashboard:', err);
+    res.status(500).send('Server Error loading dashboard');
+  }
+};
+
+exports.postRecruit = async (req, res) => {
+  const userId = req.session.userId;
+  const { name, agentClass } = req.body;
+  const RECRUIT_COST = 500;
+
+  if (!name || !agentClass) {
+    return res.redirect('/dashboard?error=Agent+codename+and+class+are+required');
+  }
+
+  let hackStat = 10;
+  switch (agentClass) {
+    case 'Netrunner':
+      hackStat = getRandomStat(15, 25);
+      break;
+    case 'Enforcer':
+      hackStat = getRandomStat(20, 30);
+      break;
+    case 'Decryptor':
+      hackStat = getRandomStat(10, 20);
+      break;
+    default:
+      return res.redirect('/dashboard?error=Invalid+agent+class+selected');
+  }
+
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Check & deduct credits atomically
+    const deductResult = await client.query(
+      'UPDATE users SET credits = credits - $1 WHERE id = $2 AND credits >= $1 RETURNING credits',
+      [RECRUIT_COST, userId]
+    );
+
+    if (deductResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.redirect('/dashboard?error=Insufficient+credits.+500+CR+required.');
+    }
+
+    // Insert agent record
+    await client.query(
+      'INSERT INTO agents (user_id, name, class, hack_stat, status) VALUES ($1, $2, $3, $4, $5)',
+      [userId, name.trim(), agentClass, hackStat, 'IDLE']
+    );
+
+    await client.query('COMMIT');
+    res.redirect(`/dashboard?success=Agent+${encodeURIComponent(name.trim())}+recruited+successfully!`);
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Error recruiting agent:', err);
+    res.redirect('/dashboard?error=Recruitment+failed.+Transaction+rolled+back.');
+  } finally {
+    client.release();
+  }
+};

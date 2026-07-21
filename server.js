@@ -1,0 +1,62 @@
+const express = require('express');
+const session = require('express-session');
+const path = require('path');
+require('dotenv').config();
+const expressLayouts = require('express-ejs-layouts');
+
+const authRoutes = require('./routes/authRoutes');
+const dashboardRoutes = require('./routes/dashboardRoutes');
+const raidRoutes = require('./routes/raidRoutes');
+const marketRoutes = require('./routes/marketRoutes');
+const leaderboardRoutes = require('./routes/leaderboardRoutes');
+const startRaidWorker = require('./workers/raidWorker');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// View engine setup
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+app.use(expressLayouts);
+app.set('layout', 'layout');
+
+// Middleware
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+app.set('trust proxy', 1);
+
+// Express Session Configuration
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET || 'shadow_syndicate_secret_key',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      maxAge: 24 * 60 * 60 * 1000, // 24 hours
+      secure: process.env.NODE_ENV === 'production',
+    },
+  })
+);
+
+// Mount Routes
+app.use('/', authRoutes);
+app.use('/', dashboardRoutes);
+app.use('/', raidRoutes);
+app.use('/', marketRoutes);
+app.use('/', leaderboardRoutes);
+
+// Root route
+app.get('/', (req, res) => {
+  if (req.session && req.session.userId) {
+    return res.redirect('/dashboard');
+  }
+  res.redirect('/login');
+});
+
+// Initialize Background Workers
+startRaidWorker();
+
+app.listen(PORT, () => {
+  console.log(`[Shadow Syndicate] Server listening on port ${PORT}`);
+});
