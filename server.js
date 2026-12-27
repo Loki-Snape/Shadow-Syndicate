@@ -6,6 +6,7 @@ const path = require('path');
 const expressLayouts = require('express-ejs-layouts');
 
 const db = require('./config/db');
+const csrfProtection = require('./middleware/csrf');
 const authRoutes = require('./routes/authRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const raidRoutes = require('./routes/raidRoutes');
@@ -47,6 +48,9 @@ app.use(
     },
   })
 );
+
+// CSRF Protection
+app.use(csrfProtection);
 
 // Mount Routes
 app.use('/', authRoutes);

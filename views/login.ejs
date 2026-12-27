@@ -14,6 +14,7 @@
   <% } %>
 
   <form action="/login" method="POST" class="space-y-5">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <div>
       <label for="login-email" class="mb-1.5 block text-sm font-medium text-slate-200">Username or email</label>
       <input

@@ -45,6 +45,7 @@
               <span class="text-[#00FF66] font-bold text-sm"><%= Number(item.price).toLocaleString() %> CR</span>
             </div>
             <form action="/market/buy" method="POST" class="space-y-2">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <input type="hidden" name="itemId" value="<%= item.id %>">
               <div class="flex items-center gap-2">
                 <input type="number" name="quantity" value="1" min="1" max="<%= item.stock_available ?? 100 %>" class="w-20 bg-[#090A0F] border border-[#00F0FF]/30 rounded px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#00F0FF] text-center">

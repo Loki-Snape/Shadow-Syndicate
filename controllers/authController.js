@@ -73,10 +73,17 @@ exports.postRegister = async (req, res) => {
     );
 
     const user = newUser.rows[0];
-    req.session.userId = user.id;
-    req.session.username = user.username;
+    return req.session.regenerate((regenErr) => {
+      if (regenErr) {
+        console.error('Session regeneration error:', regenErr);
+        return renderAuth(res, 'register', 'An error occurred during registration.');
+      }
 
-    res.redirect('/dashboard');
+      req.session.userId = user.id;
+      req.session.username = user.username;
+
+      return res.redirect('/dashboard');
+    });
   } catch (err) {
     if (err && err.code === '23505') {
       return renderAuth(res, 'register', 'Username or email already registered.');
@@ -124,10 +131,17 @@ exports.postLogin = async (req, res) => {
       return renderAuth(res, 'login', 'Invalid credentials.');
     }
 
-    req.session.userId = user.id;
-    req.session.username = user.username;
+    return req.session.regenerate((regenErr) => {
+      if (regenErr) {
+        console.error('Session regeneration error:', regenErr);
+        return renderAuth(res, 'login', 'An error occurred during login.');
+      }
 
-    res.redirect('/dashboard');
+      req.session.userId = user.id;
+      req.session.username = user.username;
+
+      return res.redirect('/dashboard');
+    });
   } catch (err) {
     console.error('Login error:', err);
     renderAuth(res, 'login', 'An error occurred during login.');

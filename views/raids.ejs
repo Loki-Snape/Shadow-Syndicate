@@ -52,6 +52,7 @@
           <div class="mt-6 pt-4 border-t border-gray-800">
             <% if (idleAgents.length > 0) { %>
               <form action="/raids/launch" method="POST" class="space-y-3">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                 <input type="hidden" name="corpTarget" value="<%= targetKey %>">
                 <div>
                   <label class="block text-[10px] font-mono text-gray-400 uppercase mb-1">SELECT AGENT</label>
