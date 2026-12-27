@@ -42,8 +42,17 @@ exports.postRecruit = async (req, res) => {
   const userId = req.session.userId;
   const { name, agentClass } = req.body;
 
-  if (!name || !agentClass) {
+  if (typeof name !== 'string' || typeof agentClass !== 'string' || !agentClass) {
     return res.redirect('/dashboard?error=Agent+codename+and+class+are+required');
+  }
+
+  const trimmedName = name.trim();
+  if (trimmedName.length < 2 || trimmedName.length > 20) {
+    return res.redirect('/dashboard?error=Agent+codename+must+be+between+2+and+20+characters');
+  }
+
+  if (!/^[A-Za-z0-9_ ]+$/.test(trimmedName)) {
+    return res.redirect('/dashboard?error=Agent+codename+may+only+contain+letters,+numbers,+spaces,+and+underscores');
   }
 
   let hackStat = 10;
@@ -79,11 +88,11 @@ exports.postRecruit = async (req, res) => {
     // Insert agent record
     await client.query(
       'INSERT INTO agents (user_id, name, class, hack_stat, status) VALUES ($1, $2, $3, $4, $5)',
-      [userId, name.trim(), agentClass, hackStat, 'IDLE']
+      [userId, trimmedName, agentClass, hackStat, 'IDLE']
     );
 
     await client.query('COMMIT');
-    res.redirect(`/dashboard?success=Agent+${encodeURIComponent(name.trim())}+recruited+successfully!`);
+    res.redirect(`/dashboard?success=Agent+${encodeURIComponent(trimmedName)}+recruited+successfully!`);
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('Error recruiting agent:', err);

@@ -1,5 +1,5 @@
 
-  <div class="min-h-screen flex items-center justify-center p-4">
+  <div class="flex-1 flex items-center justify-center p-4">
     <div class="w-full max-w-md bg-[#12141D] border border-[#00F0FF]/30 rounded-lg p-8 shadow-[0_0_25px_rgba(0,240,255,0.15)]">
       <div class="text-center mb-8">
         <h1 class="text-3xl font-extrabold font-mono text-[#00F0FF] tracking-wider uppercase drop-shadow-[0_0_10px_rgba(0,240,255,0.5)]">SHADOW SYNDICATE</h1>
@@ -15,17 +15,17 @@
       <form action="/register" method="POST" class="space-y-5">
         <div>
           <label class="block text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1">CODENAME / USERNAME</label>
-          <input type="text" name="username" required placeholder="Ghost_01" class="w-full bg-[#090A0F] border border-[#00F0FF]/30 rounded px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00F0FF] focus:ring-1 focus:ring-[#00F0FF] font-mono text-sm transition-all duration-200">
+          <input type="text" name="username" required minlength="3" maxlength="20" placeholder="Ghost_01" class="w-full bg-[#090A0F] border border-[#00F0FF]/30 rounded px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00F0FF] focus:ring-1 focus:ring-[#00F0FF] font-mono text-sm transition-all duration-200">
         </div>
 
         <div>
           <label class="block text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1">COMM LINK / EMAIL</label>
-          <input type="email" name="email" required placeholder="agent@syndicate.net" class="w-full bg-[#090A0F] border border-[#00F0FF]/30 rounded px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00F0FF] focus:ring-1 focus:ring-[#00F0FF] font-mono text-sm transition-all duration-200">
+          <input type="email" name="email" required maxlength="255" placeholder="agent@syndicate.net" class="w-full bg-[#090A0F] border border-[#00F0FF]/30 rounded px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00F0FF] focus:ring-1 focus:ring-[#00F0FF] font-mono text-sm transition-all duration-200">
         </div>
 
         <div>
           <label class="block text-xs font-mono uppercase tracking-wider text-[#00F0FF] mb-1">ENCRYPTED PASSCODE</label>
-          <input type="password" name="password" required placeholder="••••••••••••" class="w-full bg-[#090A0F] border border-[#00F0FF]/30 rounded px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00F0FF] focus:ring-1 focus:ring-[#00F0FF] font-mono text-sm transition-all duration-200">
+          <input type="password" name="password" required minlength="8" maxlength="72" placeholder="••••••••••••" class="w-full bg-[#090A0F] border border-[#00F0FF]/30 rounded px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00F0FF] focus:ring-1 focus:ring-[#00F0FF] font-mono text-sm transition-all duration-200">
         </div>
 
         <button type="submit" class="w-full py-3 bg-[#00F0FF] text-[#090A0F] font-mono font-bold uppercase tracking-widest rounded hover:bg-[#00F0FF]/80 hover:shadow-[0_0_20px_rgba(0,240,255,0.6)] transition-all duration-200">
