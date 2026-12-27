@@ -157,7 +157,11 @@
                     <%= log.status %>
                   </span>
                 </td>
-                <td class="px-4 py-3 font-bold text-[#00FF66]">+<%= log.credit_reward %> CR</td>
+                <% if (log.status === 'SUCCESS') { %>
+                  <td class="px-4 py-3 font-bold text-[#00FF66]">+<%= log.credit_reward %> CR</td>
+                <% } else { %>
+                  <td class="px-4 py-3 text-gray-500">0 CR</td>
+                <% } %>
                 <td class="px-4 py-3 text-gray-5"><%= log.completed_at ? new Date(log.completed_at).toLocaleString() : 'N/A' %></td>
               </tr>
             <% }) %>

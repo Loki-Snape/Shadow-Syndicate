@@ -51,7 +51,7 @@
                 <% } %>
               </td>
               <td class="px-6 py-4 text-center">
-                <span class="px-2.5 py-1 rounded bg-[#090A0F] border border-gray-700 text-gray-300">RANK #<%= entry.reputation || 0 %></span>
+                <span class="px-2.5 py-1 rounded bg-[#090A0F] border border-gray-700 text-gray-300"><%= getRank(entry.reputation || 0) %> &middot; <%= entry.reputation || 0 %> REP</span>
               </td>
               <td class="px-6 py-4 text-right font-mono text-gray-300"><%= Number(entry.credits).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR</td>
               <td class="px-6 py-4 text-right font-mono text-gray-400"><%= Number(entry.inventory_value).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR</td>

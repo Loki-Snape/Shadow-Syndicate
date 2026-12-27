@@ -6,6 +6,7 @@ const path = require('path');
 const expressLayouts = require('express-ejs-layouts');
 
 const db = require('./config/db');
+const { getRank } = require('./config/ranks');
 const csrfProtection = require('./middleware/csrf');
 const authRoutes = require('./routes/authRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
@@ -22,6 +23,7 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.use(expressLayouts);
 app.set('layout', 'layout');
+app.locals.getRank = getRank;
 
 // Middleware
 app.use(express.static(path.join(__dirname, 'public')));
