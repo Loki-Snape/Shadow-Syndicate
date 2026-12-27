@@ -1,7 +1,7 @@
+require('./config/env');
 const express = require('express');
 const session = require('express-session');
 const path = require('path');
-require('dotenv').config();
 const expressLayouts = require('express-ejs-layouts');
 
 const authRoutes = require('./routes/authRoutes');
@@ -29,7 +29,7 @@ app.set('trust proxy', 1);
 // Express Session Configuration
 app.use(
   session({
-    secret: process.env.SESSION_SECRET || 'shadow_syndicate_secret_key',
+    secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
     cookie: {

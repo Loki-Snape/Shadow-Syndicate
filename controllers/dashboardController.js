@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { RECRUIT_COST } = require('../config/game');
 
 function getRandomStat(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -27,6 +28,7 @@ exports.getDashboard = async (req, res) => {
     res.render('dashboard', {
       user,
       agents: agentsResult.rows,
+      recruitCost: RECRUIT_COST,
       error: req.query.error || null,
       success: req.query.success || null,
     });
@@ -39,7 +41,6 @@ exports.getDashboard = async (req, res) => {
 exports.postRecruit = async (req, res) => {
   const userId = req.session.userId;
   const { name, agentClass } = req.body;
-  const RECRUIT_COST = 500;
 
   if (!name || !agentClass) {
     return res.redirect('/dashboard?error=Agent+codename+and+class+are+required');
@@ -72,7 +73,7 @@ exports.postRecruit = async (req, res) => {
 
     if (deductResult.rows.length === 0) {
       await client.query('ROLLBACK');
-      return res.redirect('/dashboard?error=Insufficient+credits.+500+CR+required.');
+      return res.redirect(`/dashboard?error=Insufficient+credits.+${RECRUIT_COST}+CR+required.`);
     }
 
     // Insert agent record

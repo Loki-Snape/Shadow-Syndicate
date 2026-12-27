@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
+const { STARTING_CREDITS } = require('../config/game');
 
 exports.getRegister = (req, res) => {
   if (req.session && req.session.userId) {
@@ -28,8 +29,8 @@ exports.postRegister = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const newUser = await db.query(
-      'INSERT INTO users (username, email, password_hash, credits) VALUES ($1, $2, $3, 5000.00) RETURNING id, username',
-      [username, email, hashedPassword]
+      'INSERT INTO users (username, email, password_hash, credits) VALUES ($1, $2, $3, $4) RETURNING id, username',
+      [username, email, hashedPassword, STARTING_CREDITS]
     );
 
     const user = newUser.rows[0];
