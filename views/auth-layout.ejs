@@ -4,19 +4,58 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Shadow Syndicate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Chakra Petch"', 'sans-serif'],
+            sans: ['"IBM Plex Sans"', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
 </head>
-<body class="bg-[#090A0F] text-gray-100 min-h-screen antialiased flex flex-col">
-  <%- body %>
+<body class="bg-[#070B14] font-sans text-slate-100 min-h-screen antialiased overflow-x-hidden">
+  <div class="flex min-h-screen w-full flex-col overflow-x-hidden lg:grid lg:grid-cols-[58%_42%] lg:grid-rows-[1fr_auto]">
+    <!-- City scene column -->
+    <section class="relative h-[180px] w-full overflow-hidden bg-[#070B14] lg:col-start-1 lg:row-start-1 lg:row-span-2 lg:h-auto lg:min-h-screen">
+      <%- include('partials/city') %>
 
-  <div class="w-full max-w-md mx-auto px-4 pb-8">
+      <!-- Game title at top left -->
+      <div class="pointer-events-none absolute inset-x-0 top-0 p-6 lg:p-10">
+        <p class="font-display text-3xl font-bold tracking-wide text-white leading-none sm:text-4xl lg:text-5xl">
+          Shadow <span class="text-[#00F0FF]">Syndicate</span>
+        </p>
+        <p class="mt-2 text-xs text-slate-300/80 lg:text-sm">Neo-Veridia</p>
+      </div>
+
+      <!-- Subtle bottom shade on desktop for tip legibility -->
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 hidden h-36 bg-gradient-to-t from-[#070B14]/90 via-[#070B14]/40 to-transparent lg:block"></div>
+    </section>
+
+    <!-- Form column -->
+    <main class="flex flex-1 flex-col items-center justify-center bg-[#0E1626] px-6 py-10 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:min-h-screen lg:px-10 lg:py-12">
+      <div class="w-full max-w-[360px]">
+        <%- body %>
+      </div>
+    </main>
+
+    <!-- Single hint box: below form on mobile, bottom of scene on desktop -->
     <div
       id="hint-box"
       data-hints="<%= JSON.stringify(hints) %>"
-      class="bg-[#12141D] border border-[#00F0FF]/20 rounded-lg px-5 py-3 text-center shadow-[0_0_15px_rgba(0,240,255,0.08)]"
+      class="relative z-10 w-full bg-[#0E1626] px-6 pb-8 pt-2 lg:col-start-1 lg:row-start-2 lg:self-end lg:bg-transparent lg:px-10 lg:pb-9 lg:pt-0"
     >
-      <p class="text-[10px] font-mono uppercase tracking-widest text-[#00F0FF]/70 mb-1">[ INTEL ]</p>
-      <p id="hint-text" class="text-xs font-mono text-gray-300"><%= hints[0] %></p>
+      <div class="max-w-lg lg:max-w-xl">
+        <div class="mb-2.5 h-px w-full bg-[#00F0FF]/70"></div>
+        <p id="hint-text" class="text-xs leading-relaxed text-slate-200 lg:text-sm"><%= hints[0] %></p>
+      </div>
     </div>
   </div>
 
