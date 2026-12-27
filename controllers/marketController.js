@@ -10,25 +10,7 @@ exports.getMarket = async (req, res) => {
     );
     const user = userResult.rows[0];
 
-    // Check if stock_available column exists, add if missing
-    await db.query(`
-      ALTER TABLE market_items ADD COLUMN IF NOT EXISTS stock_available INT NOT NULL DEFAULT 100;
-    `);
-
-    // Auto-seed market items if table is empty
     let marketResult = await db.query('SELECT * FROM market_items ORDER BY price ASC');
-
-    if (marketResult.rows.length === 0) {
-      await db.query(`
-        INSERT INTO market_items (name, description, type, price, stat_bonus_hack, stat_bonus_stealth, stat_bonus_combat, stock_available)
-        VALUES 
-          ('Quantum Decryptor Node', 'High-frequency decryption module (+15 Hacking Power).', 'GADGET', 1200, 15, 0, 0, 50),
-          ('Aegis Shield Bypass Key', 'Single-use override key for corporate perimeter ICE (+10 Stealth).', 'CYBERWARE', 850, 5, 10, 0, 30),
-          ('Encrypted Corporate Data Chip', 'Black-market data ledger containing high-value corporate intel.', 'CONSUMABLE', 450, 0, 0, 0, 100),
-          ('Neural Interface Overclock', 'Stimulant upgrade pushing agent response times to the limit (+20 Hacking Power).', 'CYBERWARE', 2500, 20, 5, 0, 15)
-      `);
-      marketResult = await db.query('SELECT * FROM market_items ORDER BY price ASC');
-    }
 
     const inventoryResult = await db.query(
       `SELECT ui.id, ui.item_id, ui.quantity, ui.acquired_at,

@@ -1,8 +1,6 @@
 -- Shadow Syndicate Database Schema
 -- Stage 0 Initial Schema Setup
 
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
 -- USERS TABLE
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
