@@ -1,9 +1,11 @@
 require('./config/env');
 const express = require('express');
 const session = require('express-session');
+const PgSession = require('connect-pg-simple')(session);
 const path = require('path');
 const expressLayouts = require('express-ejs-layouts');
 
+const db = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const raidRoutes = require('./routes/raidRoutes');
@@ -29,12 +31,18 @@ app.set('trust proxy', 1);
 // Express Session Configuration
 app.use(
   session({
+    store: new PgSession({
+      pool: db.pool,
+      tableName: 'session',
+    }),
     secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
     cookie: {
       maxAge: 24 * 60 * 60 * 1000, // 24 hours
       secure: process.env.NODE_ENV === 'production',
+      httpOnly: true,
+      sameSite: 'lax',
     },
   })
 );
