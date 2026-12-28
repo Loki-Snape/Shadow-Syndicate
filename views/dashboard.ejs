@@ -1,133 +1,157 @@
-<main class="max-w-7xl mx-auto px-4 py-8 space-y-8">
-  <!-- STATS OVERVIEW HEADER -->
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-    <div class="bg-[#12141D] border border-[#00F0FF]/30 rounded-lg p-6 shadow-[0_0_15px_rgba(0,240,255,0.08)] flex items-center justify-between">
-      <div>
-        <p class="text-xs font-mono uppercase tracking-widest text-gray-400">LIQUID CREDITS</p>
-        <p class="text-3xl font-mono font-bold text-[#00F0FF] mt-1"><%= Number(user.credits).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR</p>
-      </div>
-      <%- include('partials/data-chip') %>
-    </div>
+<!-- City banner -->
+<section class="relative h-[180px] w-full overflow-hidden border-b border-slate-800 bg-[#070B14]">
+  <%- include('partials/city') %>
+  <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070B14]/85 via-[#070B14]/45 to-transparent"></div>
+  <div class="relative z-10 mx-auto flex h-full max-w-6xl flex-col justify-center px-4 sm:px-6">
+    <p class="text-xs font-medium text-[#00F0FF]"><%= user.username %></p>
+    <h1 class="mt-1 font-display text-3xl font-bold tracking-wide text-white sm:text-4xl">
+      <%= getRank(user.reputation || 0) %>
+    </h1>
+    <p class="mt-1 text-sm text-slate-300"><%= user.reputation || 0 %> REP</p>
+  </div>
+</section>
 
-    <div class="bg-[#12141D] border border-[#00FF66]/30 rounded-lg p-6 shadow-[0_0_15px_rgba(0,255,102,0.08)] flex items-center justify-between">
-      <div>
-        <p class="text-xs font-mono uppercase tracking-widest text-gray-400">SYNDICATE REPUTATION</p>
-        <p class="text-2xl font-mono font-bold text-[#00FF66] mt-1"><%= getRank(user.reputation || 0) %></p>
-        <p class="text-xs font-mono text-gray-400 mt-0.5"><%= user.reputation || 0 %> REP</p>
-      </div>
-      <%- include('partials/server-tower') %>
+<main class="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+  <!-- Stat strip -->
+  <div class="panel flex flex-col divide-y divide-slate-800 sm:flex-row sm:divide-x sm:divide-y-0">
+    <div class="flex flex-1 items-baseline justify-between gap-4 px-5 py-4 sm:block">
+      <p class="text-sm text-slate-400">Liquid credits</p>
+      <p class="font-display text-2xl font-bold text-[#00FF66] sm:mt-1 sm:text-3xl">
+        <%= Number(user.credits).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR
+      </p>
     </div>
-
-    <div class="bg-[#12141D] border border-[#00F0FF]/30 rounded-lg p-6 shadow-[0_0_15px_rgba(0,240,255,0.08)] flex items-center justify-between">
-      <div>
-        <p class="text-xs font-mono uppercase tracking-widest text-gray-400">ACTIVE AGENTS</p>
-        <p class="text-3xl font-mono font-bold text-white mt-1"><%= agents.length %> OPERATIVES</p>
-      </div>
-      <%- include('partials/skull-node') %>
+    <div class="flex flex-1 items-baseline justify-between gap-4 px-5 py-4 sm:block">
+      <p class="text-sm text-slate-400">Crew size</p>
+      <p class="font-display text-2xl font-bold text-white sm:mt-1 sm:text-3xl">
+        <%= agents.length %> <%= agents.length === 1 ? 'agent' : 'agents' %>
+      </p>
     </div>
   </div>
 
-  <!-- NOTIFICATIONS -->
+  <!-- Notifications -->
   <% if (error) { %>
-    <div class="p-4 bg-red-950/60 border border-red-500/50 text-red-300 text-sm font-mono rounded shadow-[0_0_10px_rgba(239,68,68,0.2)]">
-      > ALERT: <%= error %>
-    </div>
+    <div role="alert" class="notice-error"><%= error %></div>
   <% } %>
 
   <% if (success) { %>
-    <div class="p-4 bg-emerald-950/60 border border-[#00FF66]/50 text-[#00FF66] text-sm font-mono rounded shadow-[0_0_10px_rgba(0,255,102,0.2)]">
-      > SUCCESS: <%= success %>
-    </div>
+    <div role="status" class="notice-success"><%= success %></div>
   <% } %>
 
-  <!-- MAIN GRID: RECRUITMENT & AGENT LIST -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-    <!-- RECRUITMENT FORM PANEL -->
-    <div class="lg:col-span-1 bg-[#12141D] border border-[#00F0FF]/30 rounded-lg p-6 h-fit shadow-[0_0_20px_rgba(0,240,255,0.1)]">
-      <h2 class="text-xl font-mono font-bold text-[#00F0FF] uppercase tracking-wider mb-2 flex items-center gap-2">
-        <%- include('partials/data-chip') %> RECRUIT OPERATIVE
-      </h2>
-      <p class="text-xs font-mono text-gray-400 mb-6">COST: <span class="text-[#00FF66] font-bold"><%= Number(recruitCost).toFixed(2) %> CR</span> PER AGENT</p>
-
-      <form action="/dashboard/recruit" method="POST" class="space-y-5">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <div>
-          <label class="block text-xs font-mono uppercase tracking-wider text-gray-300 mb-1">AGENT CODENAME</label>
-          <input type="text" name="name" required maxlength="20" placeholder="Viper_99" class="w-full bg-[#090A0F] border border-[#00F0FF]/30 rounded px-4 py-2.5 text-white placeholder-gray-600 focus:outline-none focus:border-[#00F0FF] font-mono text-sm">
-        </div>
-
-        <div>
-          <label class="block text-xs font-mono uppercase tracking-wider text-gray-300 mb-1">SPECIALIZATION CLASS</label>
-          <select name="agentClass" required class="w-full bg-[#090A0F] border border-[#00F0FF]/30 rounded px-4 py-2.5 text-white focus:outline-none focus:border-[#00F0FF] font-mono text-sm">
-            <option value="Netrunner">Netrunner (Hack: 15-25)</option>
-            <option value="Enforcer">Enforcer (Hack: 20-30)</option>
-            <option value="Decryptor">Decryptor (Hack: 10-20)</option>
-          </select>
-        </div>
-
-        <div class="p-3 bg-[#090A0F] border border-gray-800 rounded text-xs font-mono text-gray-400 space-y-1">
-          <p class="text-[#00F0FF] font-bold">CLASS SPECIFICATIONS:</p>
-          <p>&bull; Netrunner: High speed infiltration</p>
-          <p>&bull; Enforcer: Heavy brute force access</p>
-          <p>&bull; Decryptor: Cipher breaking specialist</p>
-        </div>
-
-        <button type="submit" class="w-full py-3 bg-[#00F0FF] text-[#090A0F] font-mono font-bold uppercase tracking-widest rounded hover:bg-[#00F0FF]/80 hover:shadow-[0_0_15px_rgba(0,240,255,0.5)] transition-all duration-200">
-          CONFIRM RECRUITMENT (-<%= recruitCost %> CR)
-        </button>
-      </form>
-    </div>
-
-    <!-- AGENT ROSTER GRID -->
-    <div class="lg:col-span-2 space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-xl font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-          <%- include('partials/server-tower') %> SYNDICATE ROSTER
-        </h2>
-        <span class="text-xs font-mono text-gray-400"><%= agents.length %> AGENTS ACTIVE</span>
+  <!-- Main grid: crew cards first, recruit form beside them -->
+  <div class="grid grid-cols-1 gap-8 lg:grid-cols-3">
+    <!-- Crew roster -->
+    <section class="space-y-4 lg:col-span-2">
+      <div class="flex items-baseline justify-between">
+        <h2 class="font-display text-xl font-semibold tracking-wide text-white">Your crew</h2>
+        <span class="text-sm text-slate-400"><%= agents.length %> <%= agents.length === 1 ? 'agent' : 'agents' %></span>
       </div>
 
       <% if (agents.length === 0) { %>
-        <div class="bg-[#12141D] border border-gray-800 rounded-lg p-12 text-center font-mono text-gray-500">
-          <p class="text-base text-gray-400 mb-2">> NO OPERATIVES REGISTERED IN SYNDICATE DATABASE <</p>
-          <p class="text-xs">Use the recruitment panel on the left to deploy your first agent.</p>
+        <div class="panel p-10 text-center">
+          <p class="text-sm font-medium text-slate-200">No agents recruited yet</p>
+          <p class="mt-1 text-sm text-slate-400">Use the recruit form to add your first agent.</p>
         </div>
       <% } else { %>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <% agents.forEach(agent => { %>
-            <div class="bg-[#12141D] border border-[#00F0FF]/20 hover:border-[#00F0FF]/60 rounded-lg p-5 transition-all duration-200 shadow-[0_0_15px_rgba(0,0,0,0.5)] flex flex-col justify-between">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <% agents.forEach(agent => {
+               const status = agent.status || 'IDLE';
+               const isIdle = status === 'IDLE';
+               const statusLabel = isIdle ? 'Idle' : status === 'ON_RAID' ? 'On raid' : status === 'RECOVERING' ? 'Recovering' : status;
+               const hackPower = agent.hacking_power || agent.hack_stat;
+               const initial = agent.name ? agent.name.trim().charAt(0).toUpperCase() : '?';
+               const avatarClasses =
+                 agent.class === 'Netrunner'
+                   ? 'border-[#00F0FF]/40 bg-[#00F0FF]/15 text-[#00F0FF]'
+                   : agent.class === 'Enforcer'
+                   ? 'border-[#FF0055]/40 bg-[#FF0055]/15 text-[#FF85AD]'
+                   : agent.class === 'Decryptor'
+                   ? 'border-[#00FF66]/40 bg-[#00FF66]/15 text-[#00FF66]'
+                   : 'border-slate-600 bg-slate-800 text-slate-200';
+          %>
+            <article class="panel flex flex-col justify-between p-5">
               <div>
-                <div class="flex items-start justify-between mb-3">
-                  <div>
-                    <h3 class="font-mono text-lg font-bold text-white tracking-wide"><%= agent.name %></h3>
-                    <span class="inline-block text-[10px] font-mono uppercase px-2 py-0.5 mt-1 bg-[#00F0FF]/10 text-[#00F0FF] border border-[#00F0FF]/30 rounded">
-                      CLASS: <%= agent.class %>
-                    </span>
+                <div class="flex items-start justify-between gap-3">
+                  <div class="flex min-w-0 items-center gap-3">
+                    <div
+                      aria-hidden="true"
+                      class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border font-display text-base font-bold <%= avatarClasses %>"
+                    >
+                      <%= initial %>
+                    </div>
+                    <div class="min-w-0">
+                      <h3 class="truncate font-display text-lg font-semibold text-white"><%= agent.name %></h3>
+                      <p class="text-xs text-slate-400"><%= agent.class %></p>
+                    </div>
                   </div>
-                  <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-emerald-950 text-[#00FF66] border border-[#00FF66]/40 shadow-[0_0_8px_rgba(0,255,102,0.3)]">
-                    ● <%= agent.status || 'IDLE' %>
+                  <span class="shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium <%= isIdle ? 'border-slate-700 bg-[#070B14] text-slate-300' : 'border-[#00F0FF]/50 bg-[#00F0FF]/10 text-[#00F0FF]' %>">
+                    <%= statusLabel %>
                   </span>
                 </div>
 
-                <div class="space-y-2 text-xs font-mono my-4">
-                  <div class="flex justify-between text-gray-400">
-                    <span>HACKING POWER:</span>
-                    <span class="text-[#00F0FF] font-bold"><%= agent.hacking_power || agent.hack_stat %> PTS</span>
+                <div class="mt-5 space-y-2">
+                  <div class="flex items-baseline justify-between text-xs">
+                    <span class="text-slate-400">Hacking power</span>
+                    <span class="font-display font-semibold text-white"><%= hackPower %></span>
                   </div>
-                  <div class="w-full bg-[#090A0F] h-2 rounded-full overflow-hidden border border-[#00F0FF]/20">
-                    <div class="bg-gradient-to-r from-[#00F0FF] to-[#00FF66] h-full" style="width: <%= Math.min(100, ((agent.hacking_power || agent.hack_stat) / 30) * 100) %>%"></div>
+                  <div class="h-2 w-full overflow-hidden rounded-full border border-slate-800 bg-[#070B14]">
+                    <div class="h-full rounded-full bg-[#00F0FF]" style="width: <%= Math.min(100, (hackPower / 30) * 100) %>%"></div>
                   </div>
                 </div>
               </div>
 
-              <div class="pt-3 border-t border-gray-800/80 flex items-center justify-between text-[11px] font-mono text-gray-500">
-                <span>LEVEL <%= agent.level || 1 %></span>
-                <span>HEALTH: <%= agent.health %>/<%= agent.max_health %></span>
+              <div class="mt-4 flex items-center justify-between border-t border-slate-800 pt-3 text-xs text-slate-400">
+                <span>Level <%= agent.level || 1 %></span>
+                <span>Health <%= agent.health %>/<%= agent.max_health %></span>
               </div>
-            </div>
+            </article>
           <% }); %>
         </div>
       <% } %>
-    </div>
+    </section>
+
+    <!-- Recruit form -->
+    <aside class="panel h-fit p-6 lg:col-span-1">
+      <h2 class="font-display text-xl font-semibold tracking-wide text-white">Recruit agent</h2>
+      <p class="mt-1 text-sm text-slate-400">
+        Cost: <span class="font-medium text-[#00FF66]"><%= Number(recruitCost).toFixed(2) %> CR</span> per agent
+      </p>
+
+      <form action="/dashboard/recruit" method="POST" class="mt-6 space-y-5">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+        <div>
+          <label for="agent-name" class="label">Agent name</label>
+          <input
+            id="agent-name"
+            type="text"
+            name="name"
+            required
+            maxlength="20"
+            placeholder="Viper_99"
+            class="field"
+          >
+        </div>
+
+        <div>
+          <label for="agent-class" class="label">Class</label>
+          <select id="agent-class" name="agentClass" required class="field">
+            <option value="Netrunner">Netrunner (hack 15-25)</option>
+            <option value="Enforcer">Enforcer (hack 20-30)</option>
+            <option value="Decryptor">Decryptor (hack 10-20)</option>
+          </select>
+        </div>
+
+        <div class="rounded-md border border-slate-800 bg-[#070B14] p-3.5 text-xs leading-relaxed text-slate-400 space-y-1">
+          <p class="font-medium text-slate-200">Class notes</p>
+          <p><span class="text-[#00F0FF]">Netrunner:</span> High-speed infiltration</p>
+          <p><span class="text-[#FF85AD]">Enforcer:</span> Heavy brute-force access</p>
+          <p><span class="text-[#00FF66]">Decryptor:</span> Cipher-breaking specialist</p>
+        </div>
+
+        <button type="submit" class="btn-primary w-full">
+          Recruit agent (-<%= recruitCost %> CR)
+        </button>
+      </form>
+    </aside>
   </div>
 </main>

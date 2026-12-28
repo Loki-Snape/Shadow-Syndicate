@@ -4,37 +4,73 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Shadow Syndicate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app.css">
 </head>
-<body class="bg-[#090A0F] text-gray-100 min-h-screen antialiased">
-  <!-- GLOBAL NAVBAR HEADER -->
-  <nav class="border-b border-[#00F0FF]/20 bg-[#090A0F]/90 backdrop-blur sticky top-0 z-50">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-      <div class="flex items-center gap-6">
-        <a href="/dashboard" class="flex items-center gap-3">
-          <%- include('partials/skull-node') %>
-          <span class="font-mono text-xl font-bold tracking-wider text-[#00F0FF] uppercase drop-shadow-[0_0_8px_rgba(0,240,255,0.4)]">
-            SHADOW SYNDICATE
-          </span>
-        </a>
-        <div class="flex items-center gap-4 font-mono text-xs">
-          <a href="/dashboard" class="text-gray-300 hover:text-[#00F0FF] transition-colors uppercase">DASHBOARD</a>
-          <a href="/raids" class="text-gray-300 hover:text-[#00F0FF] transition-colors uppercase">RAIDS</a>
-          <a href="/market" class="text-gray-300 hover:text-[#00F0FF] transition-colors uppercase">MARKET</a>
-          <a href="/leaderboard" class="text-gray-300 hover:text-[#00F0FF] transition-colors uppercase">LEADERBOARD</a>
-        </div>
-      </div>
-      <div class="flex items-center gap-6 font-mono text-sm">
-        <form action="/logout" method="POST" class="inline">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button type="submit" class="px-3 py-1.5 border border-red-500/40 text-red-400 hover:bg-red-950/60 rounded text-xs transition-all duration-200 uppercase">
-            LOGOUT
-          </button>
-        </form>
+<body class="bg-[#070B14] font-sans text-slate-100 min-h-screen antialiased overflow-x-hidden">
+  <nav class="sticky top-0 z-50 border-b border-slate-800 bg-[#070B14]/95 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 px-4 py-3 sm:px-6">
+      <a
+        href="/dashboard"
+        class="font-display text-lg font-bold tracking-wide text-white whitespace-nowrap rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070B14]"
+      >
+        Shadow <span class="text-[#00F0FF]">Syndicate</span>
+      </a>
+
+      <form action="/logout" method="POST" class="sm:order-3">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button
+          type="submit"
+          class="rounded-md border border-slate-700 px-3 py-1.5 text-xs font-medium text-[#FF85AD] transition-colors hover:border-[#FF0055]/70 hover:bg-[#FF0055]/10 hover:text-[#FF99BB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF0055] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070B14]"
+        >
+          Log out
+        </button>
+      </form>
+
+      <div
+        class="mt-2.5 flex w-full flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-800/80 pt-2.5 text-sm sm:order-2 sm:mt-0 sm:w-auto sm:flex-1 sm:gap-x-6 sm:border-t-0 sm:pt-0"
+      >
+        <a
+          href="/dashboard"
+          data-nav-link
+          class="border-b-2 border-transparent pb-0.5 text-slate-300 transition-colors hover:text-white whitespace-nowrap rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070B14]"
+        >Dashboard</a>
+        <a
+          href="/raids"
+          data-nav-link
+          class="border-b-2 border-transparent pb-0.5 text-slate-300 transition-colors hover:text-white whitespace-nowrap rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070B14]"
+        >Raids</a>
+        <a
+          href="/market"
+          data-nav-link
+          class="border-b-2 border-transparent pb-0.5 text-slate-300 transition-colors hover:text-white whitespace-nowrap rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070B14]"
+        >Market</a>
+        <a
+          href="/leaderboard"
+          data-nav-link
+          class="border-b-2 border-transparent pb-0.5 text-slate-300 transition-colors hover:text-white whitespace-nowrap rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070B14]"
+        >Leaderboard</a>
       </div>
     </div>
   </nav>
 
   <%- body %>
+
+  <script>
+    (function () {
+      var path = window.location.pathname;
+      var links = document.querySelectorAll('[data-nav-link]');
+      links.forEach(function (link) {
+        var href = link.getAttribute('href');
+        if (path === href || path.indexOf(href + '/') === 0) {
+          link.classList.remove('border-transparent', 'text-slate-300');
+          link.classList.add('border-[#00F0FF]', 'text-white', 'font-medium');
+          link.setAttribute('aria-current', 'page');
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
