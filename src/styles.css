@@ -26,4 +26,40 @@
   .notice-success {
     @apply rounded-md border border-[#00FF66]/50 bg-[#00FF66]/10 px-4 py-3 text-sm text-[#80FFB3];
   }
+
+  .heist-shell {
+    min-height: calc(100dvh - var(--nav-h, 56px));
+  }
+
+  @media (min-width: 1024px) {
+    .heist-shell {
+      height: calc(100dvh - var(--nav-h, 56px));
+      overflow: hidden;
+    }
+  }
+}
+
+@keyframes heist-node-pulse {
+  0%, 100% {
+    stroke-opacity: 0.35;
+  }
+  50% {
+    stroke-opacity: 1;
+  }
+}
+
+.heist-room-reachable-ring {
+  animation: heist-node-pulse 1.8s ease-in-out infinite;
+}
+
+.heist-room-node:focus-visible .heist-room-shape {
+  stroke: #ffffff;
+  stroke-width: 5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heist-room-reachable-ring {
+    animation: none;
+    stroke-opacity: 0.9;
+  }
 }

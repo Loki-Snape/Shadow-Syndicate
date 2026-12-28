@@ -756,6 +756,7 @@
     } finally {
       isPending = false;
       renderStartOverlay();
+      renderSquad();
     }
   }
 
