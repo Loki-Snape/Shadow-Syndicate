@@ -1,91 +1,123 @@
-<main class="max-w-7xl mx-auto px-4 py-8 space-y-10">
-  <!-- NOTIFICATIONS -->
+<main class="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-6">
+  <!-- Page heading -->
+  <div>
+    <h1 class="font-display text-3xl font-bold tracking-wide text-white">Market</h1>
+    <p class="mt-1 text-sm text-slate-400">Buy gear for your crew and build your inventory.</p>
+  </div>
+
+  <!-- Notifications -->
   <% if (error) { %>
-    <div class="p-4 bg-red-950/60 border border-red-500/50 text-red-300 text-sm font-mono rounded shadow-[0_0_10px_rgba(239,68,68,0.2)]">
-      > ALERT: <%= error %>
-    </div>
+    <div role="alert" class="notice-error"><%= error %></div>
   <% } %>
 
   <% if (success) { %>
-    <div class="p-4 bg-emerald-950/60 border border-[#00FF66]/5 text-[#00FF66] text-sm font-mono rounded shadow-[0_0_10px_rgba(0,255,102,0.2)]">
-      > SUCCESS: <%= success %>
-    </div>
+    <div role="status" class="notice-success"><%= success %></div>
   <% } %>
 
-  <!-- SECTION 1: BLACK MARKET CATALOG -->
+  <!-- Catalog -->
   <section class="space-y-4">
-    <div class="flex items-center justify-between border-b border-gray-800 pb-3">
-      <h2 class="text-xl font-mono font-bold text-[#00F0FF] uppercase tracking-wider flex items-center gap-2">
-        <%- include('partials/data-chip') %> BLACK MARKET HARDWARE &amp; SOFTWARE
-      </h2>
-      <span class="text-xs font-mono text-gray-400"><%= marketItems.length %> ITEMS CATALOGED</span>
+    <div class="flex items-baseline justify-between gap-4">
+      <h2 class="font-display text-xl font-semibold tracking-wide text-white">Catalog</h2>
+      <span class="text-sm text-slate-400"><%= marketItems.length %> <%= marketItems.length === 1 ? 'item' : 'items' %></span>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      <% marketItems.forEach(item => { %>
-        <div class="bg-[#12141D] border border-[#00F0FF]/30 hover:border-[#00F0FF]/70 rounded-lg p-5 flex flex-col justify-between shadow-[0_0_20px_rgba(0,240,255,0.08)] transition-all duration-200">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <% marketItems.forEach(item => {
+           const typeLabel = item.type ? item.type.charAt(0).toUpperCase() + item.type.slice(1).toLowerCase() : '';
+           const stockCount = item.stock_available ?? 100;
+      %>
+        <article class="panel flex flex-col justify-between p-5">
           <div class="space-y-3">
-            <div class="flex items-start justify-between">
-              <span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#00F0FF]/10 text-[#00F0FF] border border-[#00F0FF]/30 uppercase"><%= item.type %></span>
-              <span class="text-xs font-mono text-gray-400">
-                STOCK: <strong class="<%= item.stock_available > 0 ? 'text-[#00FF66]' : 'text-red-400' %>"><%= item.stock_available ?? 100 %></strong>
+            <div class="flex items-center justify-between gap-3">
+              <span class="rounded-full border border-slate-700 bg-[#070B14] px-2.5 py-0.5 text-xs font-medium text-slate-300">
+                <%= typeLabel %>
+              </span>
+              <span class="text-xs text-slate-400">
+                Stock <strong class="font-semibold <%= item.stock_available > 0 ? 'text-[#00FF66]' : 'text-[#FF85AD]' %>"><%= stockCount %></strong>
               </span>
             </div>
-            <h3 class="font-mono text-base font-bold text-white uppercase tracking-wide"><%= item.name %></h3>
-            <p class="text-xs font-mono text-gray-400"><%= item.description %></p>
-            <div class="flex items-center gap-2 text-[11px] font-mono pt-2 border-t border-gray-800">
-              <% if (item.stat_bonus_hack > 0) { %><span class="text-[#00F0FF] bg-[#00F0FF]/10 px-1.5 py-0.5 rounded">+<%= item.stat_bonus_hack %> HACK</span><% } %>
-              <% if (item.stat_bonus_stealth > 0) { %><span class="text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded">+<%= item.stat_bonus_stealth %> STEALTH</span><% } %>
-              <% if (item.stat_bonus_combat > 0) { %><span class="text-amber-400 bg-amber-950 px-1.5 py-0.5 rounded">+<%= item.stat_bonus_combat %> COMBAT</span><% } %>
-            </div>
+
+            <h3 class="font-display text-lg font-semibold text-white"><%= item.name %></h3>
+            <p class="text-sm leading-relaxed text-slate-400"><%= item.description %></p>
+
+            <% if (item.stat_bonus_hack > 0 || item.stat_bonus_stealth > 0 || item.stat_bonus_combat > 0) { %>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <% if (item.stat_bonus_hack > 0) { %>
+                  <span class="rounded-md border border-[#00F0FF]/40 bg-[#00F0FF]/10 px-2 py-0.5 text-xs font-medium text-[#00F0FF]">+<%= item.stat_bonus_hack %> hack</span>
+                <% } %>
+                <% if (item.stat_bonus_stealth > 0) { %>
+                  <span class="rounded-md border border-[#00FF66]/40 bg-[#00FF66]/10 px-2 py-0.5 text-xs font-medium text-[#00FF66]">+<%= item.stat_bonus_stealth %> stealth</span>
+                <% } %>
+                <% if (item.stat_bonus_combat > 0) { %>
+                  <span class="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-300">+<%= item.stat_bonus_combat %> combat</span>
+                <% } %>
+              </div>
+            <% } %>
           </div>
-          <div class="mt-6 pt-4 border-t border-gray-800 space-y-3">
-            <div class="flex items-center justify-between text-xs font-mono">
-              <span class="text-gray-400 uppercase">PRICE PER UNIT:</span>
-              <span class="text-[#00FF66] font-bold text-sm"><%= Number(item.price).toLocaleString() %> CR</span>
+
+          <div class="mt-5 space-y-3 border-t border-slate-800 pt-4">
+            <div class="flex items-baseline justify-between">
+              <span class="text-xs text-slate-400">Price</span>
+              <span class="font-display text-lg font-bold text-[#00FF66]"><%= Number(item.price).toLocaleString() %> CR</span>
             </div>
-            <form action="/market/buy" method="POST" class="space-y-2">
+
+            <form action="/market/buy" method="POST">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>">
               <input type="hidden" name="itemId" value="<%= item.id %>">
               <div class="flex items-center gap-2">
-                <input type="number" name="quantity" value="1" min="1" max="<%= item.stock_available ?? 100 %>" class="w-20 bg-[#090A0F] border border-[#00F0FF]/30 rounded px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-[#00F0FF] text-center">
-                <button type="submit" <%= item.stock_available <= 0 ? 'disabled' : '' %> class="flex-1 py-1.5 bg-[#00F0FF] text-[#090A0F] font-mono font-bold uppercase text-xs tracking-wider rounded hover:bg-[#00F0FF]/80 disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_10px_rgba(0,240,255,0.4)] transition-all">
-                  PURCHASE
+                <label for="qty-<%= item.id %>" class="sr-only">Quantity</label>
+                <input
+                  id="qty-<%= item.id %>"
+                  type="number"
+                  name="quantity"
+                  value="1"
+                  min="1"
+                  max="<%= stockCount %>"
+                  class="field w-20 text-center"
+                >
+                <button
+                  type="submit"
+                  <%= item.stock_available <= 0 ? 'disabled' : '' %>
+                  class="btn-primary flex-1"
+                >
+                  Buy
                 </button>
               </div>
             </form>
           </div>
-        </div>
+        </article>
       <% }); %>
     </div>
   </section>
 
-  <!-- SECTION 2: ACQUIRED INVENTORY -->
+  <!-- Inventory -->
   <section class="space-y-4">
-    <div class="border-b border-gray-800 pb-3">
-      <h2 class="text-xl font-mono font-bold text-white uppercase tracking-wider flex items-center gap-2">
-        <%- include('partials/server-tower') %> ACQUIRED SYNDICATE INVENTORY
-      </h2>
-    </div>
+    <h2 class="font-display text-xl font-semibold tracking-wide text-white">Inventory</h2>
+
     <% if (inventory.length === 0) { %>
-      <div class="bg-[#12141D] border border-gray-800 rounded-lg p-8 text-center font-mono text-gray-500">
-        > NO HARDWARE OR GADGETS IN INVENTORY. PURCHASE ITEMS FROM THE BLACK MARKET ABOVE.
+      <div class="panel p-8 text-center">
+        <p class="text-sm text-slate-400">No items in your inventory yet.</p>
       </div>
     <% } else { %>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <% inventory.forEach(inv => { %>
-          <div class="bg-[#12141D] border border-gray-800 rounded-lg p-4 flex items-center justify-between">
-            <div>
-              <span class="text-[10px] font-mono text-[#00F0FF] uppercase block mb-1"><%= inv.item_type %></span>
-              <h4 class="font-mono text-sm font-bold text-white uppercase"><%= inv.item_name %></h4>
-              <div class="flex gap-2 text-[10px] font-mono text-gray-400 mt-1">
-                <% if (inv.stat_bonus_hack > 0) { %><span>+<%= inv.stat_bonus_hack * inv.quantity %> HACK</span><% } %>
-                <% if (inv.stat_bonus_stealth > 0) { %><span>+<%= inv.stat_bonus_stealth * inv.quantity %> STEALTH</span><% } %>
+      <div class="panel divide-y divide-slate-800 overflow-hidden">
+        <% inventory.forEach(inv => {
+             const invTypeLabel = inv.item_type ? inv.item_type.charAt(0).toUpperCase() + inv.item_type.slice(1).toLowerCase() : '';
+        %>
+          <div class="flex items-center justify-between gap-4 px-5 py-3.5">
+            <div class="min-w-0">
+              <p class="truncate text-sm font-semibold text-white"><%= inv.item_name %></p>
+              <div class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-400">
+                <span><%= invTypeLabel %></span>
+                <% if (inv.stat_bonus_hack > 0) { %>
+                  <span class="text-[#00F0FF]">+<%= inv.stat_bonus_hack * inv.quantity %> hack</span>
+                <% } %>
+                <% if (inv.stat_bonus_stealth > 0) { %>
+                  <span class="text-[#00FF66]">+<%= inv.stat_bonus_stealth * inv.quantity %> stealth</span>
+                <% } %>
               </div>
             </div>
-            <div class="text-right">
-              <span class="text-xs font-mono text-gray-400 block">QTY</span>
-              <span class="font-mono text-lg font-bold text-[#00FF66]">x<%= inv.quantity %></span>
+            <div class="shrink-0 text-right">
+              <span class="font-display text-base font-semibold text-white">&times;<%= inv.quantity %></span>
             </div>
           </div>
         <% }); %>

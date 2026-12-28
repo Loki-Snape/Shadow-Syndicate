@@ -1,61 +1,64 @@
-<% // leaderboard view %>
-<main class="max-w-7xl mx-auto px-4 py-8 space-y-8">
-  <!-- PAGE HEADER -->
-  <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-gray-800 pb-6">
+<main class="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+  <!-- Page heading -->
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
     <div>
-      <h1 class="text-3xl font-mono font-extrabold text-[#00F0FF] uppercase tracking-wider flex items-center gap-3 drop-shadow-[0_0_10px_rgba(0,240,255,0.4)]">
-        <%- include('partials/skull-node') %> GLOBAL SYNDICATE LEADERBOARD
-      </h1>
-      <p class="text-xs font-mono text-gray-400 mt-1 uppercase tracking-wider">[ NET WORTH = LIQUID CREDITS + INVENTORY ASSET VALUATION ]</p>
+      <h1 class="font-display text-3xl font-bold tracking-wide text-white">Leaderboard</h1>
+      <p class="mt-1 text-sm text-slate-400">Crews ranked by net worth (credits plus inventory value).</p>
     </div>
-    <div class="bg-[#12141D] border border-[#00F0FF]/30 rounded-lg px-5 py-3 font-mono text-xs text-right">
-      <span class="text-gray-400 block uppercase">YOUR REPUTATION</span>
-      <span class="text-lg font-bold text-[#00FF66]"><%= user.reputation || 0 %></span>
+    <div class="panel w-fit px-4 py-2.5">
+      <p class="text-xs text-slate-400">Your rank</p>
+      <p class="text-sm font-medium text-white">
+        <%= getRank(user.reputation || 0) %>
+        <span class="text-slate-400">&middot; <%= user.reputation || 0 %> REP</span>
+      </p>
     </div>
   </div>
-  <!-- LEADERBOARD TABLE -->
-  <div class="bg-[#12141D] border border-[#00F0FF]/30 rounded-lg shadow-[0_0_25px_rgba(0,240,255,0.08)] overflow-hidden">
+
+  <!-- Leaderboard table -->
+  <div class="panel overflow-hidden">
     <div class="overflow-x-auto">
-      <table class="w-full text-left font-mono text-xs">
-        <thead class="bg-[#090A0F] text-gray-400 uppercase border-b border-gray-800 text-[11px] tracking-wider">
+      <table class="w-full text-left text-sm">
+        <thead class="border-b border-slate-800 bg-[#070B14] text-xs font-medium text-slate-400">
           <tr>
-            <th class="px-6 py-4">RANK</th>
-            <th class="px-6 py-4">OPERATIVE</th>
-            <th class="px-6 py-4 text-center">SYNDICATE REPUTATION</th>
-            <th class="px-6 py-4 text-right">LIQUID CREDITS</th>
-            <th class="px-6 py-4 text-right">INVENTORY VALUE</th>
-            <th class="px-6 py-4 text-right">TOTAL NET WORTH</th>
+            <th class="px-4 py-3 sm:px-5">Position</th>
+            <th class="px-4 py-3 sm:px-5">Player</th>
+            <th class="px-4 py-3 sm:px-5">Rank</th>
+            <th class="hidden px-4 py-3 text-right md:table-cell sm:px-5">Credits</th>
+            <th class="hidden px-4 py-3 text-right md:table-cell sm:px-5">Inventory value</th>
+            <th class="px-4 py-3 text-right sm:px-5">Net worth</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-800/80 text-gray-300">
+        <tbody class="divide-y divide-slate-800 text-slate-300">
           <% leaderboard.forEach((entry, index) => {
                const isCurrentUser = entry.id === currentUserId;
                const rankNum = index + 1;
+               const isTopThree = rankNum <= 3;
           %>
-            <tr class="<%= isCurrentUser ? 'bg-[#00F0FF]/10 font-bold border-l-4 border-l-[#00F0FF] text-white shadow-[0_0_15px_rgba(0,240,255,0.2)]' : 'hover:bg-[#181B28] transition-colors' %>">
-              <td class="px-6 py-4 font-bold text-sm">
-                <% if (rankNum === 1) { %>
-                  <span class="text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]">🥇 #1</span>
-                <% } else if (rankNum === 2) { %>
-                  <span class="text-gray-300">🥈 #2</span>
-                <% } else if (rankNum === 3) { %>
-                  <span class="text-amber-600">🥉 #3</span>
-                <% } else { %>
-                  <span class="text-gray-400">#<%= rankNum %></span>
-                <% } %>
+            <tr class="<%= isCurrentUser ? 'border-l-2 border-l-[#00F0FF] bg-[#00F0FF]/[0.07]' : 'transition-colors hover:bg-slate-800/30' %>">
+              <td class="whitespace-nowrap px-4 py-3.5 font-display text-sm font-semibold sm:px-5 <%= isTopThree ? 'text-[#00F0FF]' : 'text-slate-400' %>">
+                #<%= rankNum %>
               </td>
-              <td class="px-6 py-4 flex items-center gap-2">
-                <span class="text-base font-bold <%= isCurrentUser ? 'text-[#00F0FF]' : 'text-white' %>"><%= entry.username %></span>
-                <% if (isCurrentUser) { %>
-                  <span class="text-[9px] uppercase px-1.5 py-0.5 bg-[#00F0FF] text-[#090A0F] font-bold rounded">YOU</span>
-                <% } %>
+              <td class="px-4 py-3.5 sm:px-5">
+                <div class="flex items-center gap-2">
+                  <span class="font-medium <%= isCurrentUser ? 'text-[#00F0FF]' : 'text-white' %>"><%= entry.username %></span>
+                  <% if (isCurrentUser) { %>
+                    <span class="rounded-full border border-[#00F0FF]/50 bg-[#00F0FF]/10 px-2 py-0.5 text-xs font-medium text-[#00F0FF]">You</span>
+                  <% } %>
+                </div>
               </td>
-              <td class="px-6 py-4 text-center">
-                <span class="px-2.5 py-1 rounded bg-[#090A0F] border border-gray-700 text-gray-300"><%= getRank(entry.reputation || 0) %> &middot; <%= entry.reputation || 0 %> REP</span>
+              <td class="px-4 py-3.5 sm:px-5">
+                <span class="text-slate-200"><%= getRank(entry.reputation || 0) %></span>
+                <span class="ml-1 whitespace-nowrap text-xs text-slate-400"><%= entry.reputation || 0 %> REP</span>
               </td>
-              <td class="px-6 py-4 text-right font-mono text-gray-300"><%= Number(entry.credits).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR</td>
-              <td class="px-6 py-4 text-right font-mono text-gray-400"><%= Number(entry.inventory_value).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR</td>
-              <td class="px-6 py-4 text-right font-mono text-base font-bold text-[#00FF66] tracking-wide"><%= Number(entry.net_worth).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR</td>
+              <td class="hidden whitespace-nowrap px-4 py-3.5 text-right text-slate-300 md:table-cell sm:px-5">
+                <%= Number(entry.credits).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR
+              </td>
+              <td class="hidden whitespace-nowrap px-4 py-3.5 text-right text-slate-400 md:table-cell sm:px-5">
+                <%= Number(entry.inventory_value).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR
+              </td>
+              <td class="whitespace-nowrap px-4 py-3.5 text-right font-display font-semibold text-[#00FF66] sm:px-5">
+                <%= Number(entry.net_worth).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR
+              </td>
             </tr>
           <% }); %>
         </tbody>
