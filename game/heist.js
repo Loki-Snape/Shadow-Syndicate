@@ -80,6 +80,53 @@ function resolveHeistMove({ map, run, agent, roomId, rng }) {
   };
 }
 
+function resolveHeistEnd({ outcome, run, squad, actingAgentId }) {
+  if (!run || !Array.isArray(squad)) {
+    return { error: 'Invalid heist state.' };
+  }
+
+  const currentLoot = Number(run.loot);
+  if (!Number.isFinite(currentLoot) || currentLoot < 0) {
+    return { error: 'Invalid heist loot.' };
+  }
+
+  if (outcome === 'EXTRACTED') {
+    if (!Array.isArray(run.cleared_room_ids) || !run.cleared_room_ids.includes(run.current_room_id)) {
+      return { error: 'You can only extract from a cleared room.' };
+    }
+
+    return {
+      status: 'EXTRACTED',
+      loot: currentLoot,
+      lootLost: 0,
+      capturedAgentId: null,
+      releasedAgentIds: squad
+        .filter((agent) => !agent.captured)
+        .map((agent) => agent.id),
+    };
+  }
+
+  if (outcome === 'LOCKDOWN') {
+    const actingAgent = squad.find((agent) => agent.id === actingAgentId);
+    if (!actingAgent) {
+      return { error: 'Acting agent is not part of this heist.' };
+    }
+
+    return {
+      status: 'LOCKDOWN',
+      loot: 0,
+      lootLost: currentLoot,
+      capturedAgentId: actingAgent.id,
+      releasedAgentIds: squad
+        .filter((agent) => agent.id !== actingAgent.id && !agent.captured)
+        .map((agent) => agent.id),
+    };
+  }
+
+  return { error: 'Invalid heist outcome.' };
+}
+
 module.exports = {
   resolveHeistMove,
+  resolveHeistEnd,
 };

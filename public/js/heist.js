@@ -11,6 +11,7 @@
   const alarmValueEl = document.getElementById('heist-alarm-value');
   const alarmFillEl = document.getElementById('heist-alarm-fill');
   const lootValueEl = document.getElementById('heist-loot-value');
+  const extractBtn = document.getElementById('heist-extract-btn');
   const errorBoxEl = document.getElementById('heist-error-box');
   const errorEl = document.getElementById('heist-error');
   const errorRetryBtn = document.getElementById('heist-error-retry-btn');
@@ -31,11 +32,22 @@
   const noAgentsEl = document.getElementById('heist-no-agents');
   const selectedCountEl = document.getElementById('heist-selected-count');
   const startBtn = document.getElementById('heist-start-btn');
+  const resultOverlayEl = document.getElementById('heist-result-overlay');
+  const resultEyebrowEl = document.getElementById('heist-result-eyebrow');
+  const resultTitleEl = document.getElementById('heist-result-title');
+  const resultSubtitleEl = document.getElementById('heist-result-subtitle');
+  const resultLootLabelEl = document.getElementById('heist-result-loot-label');
+  const resultLootValueEl = document.getElementById('heist-result-loot-value');
+  const resultCapturedRowEl = document.getElementById('heist-result-captured-row');
+  const resultCapturedNameEl = document.getElementById('heist-result-captured-name');
+  const resultErrorEl = document.getElementById('heist-result-error');
+  const resultContinueBtn = document.getElementById('heist-result-continue-btn');
 
   let state = null;
   let selectedAgentId = null;
   let selectedStartIds = new Set();
   let isPending = false;
+  let pendingResult = null;
   const eventLog = [];
 
   function fitShellHeight() {
@@ -264,14 +276,26 @@
     return data;
   }
 
-  async function loadState() {
-    const data = await fetchJson('/heist/state', {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    });
-    state = data;
+  function applyResponseState(data) {
+    const prevIdleAgents = (state && Array.isArray(state.idleAgents)) ? state.idleAgents : [];
+    let nextIdleAgents = prevIdleAgents;
 
-    if (state.run && Array.isArray(state.squad)) {
+    if (Array.isArray(data.idleAgents)) {
+      nextIdleAgents = data.idleAgents;
+    } else if (Array.isArray(data.squad)) {
+      const squadIds = new Set(data.squad.map(function (a) { return a.id; }));
+      nextIdleAgents = prevIdleAgents.filter(function (a) { return !squadIds.has(a.id); });
+    }
+
+    state = {
+      run: data.run || null,
+      map: data.map || (state ? state.map : null),
+      squad: Array.isArray(data.squad) ? data.squad : [],
+      idleAgents: nextIdleAgents,
+      options: Array.isArray(data.options) ? data.options : [],
+    };
+
+    if (state.run && state.run.status === 'ACTIVE' && Array.isArray(state.squad)) {
       const available = state.squad.filter(function (a) { return !a.captured; });
       const stillValid = available.some(function (a) { return a.id === selectedAgentId; });
       if (!stillValid) {
@@ -284,9 +308,18 @@
     render();
   }
 
+  async function loadState() {
+    const data = await fetchJson('/heist/state', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    applyResponseState(data);
+  }
+
   function renderHud() {
     const map = state && state.map;
     const run = state && state.run;
+    const isActiveRun = Boolean(run && run.status === 'ACTIVE');
     const alarm = run ? Math.max(0, Math.min(100, Number(run.alarm) || 0)) : 0;
     const loot = run ? Number(run.loot) || 0 : 0;
     const info = alarmStageInfo(alarm);
@@ -298,6 +331,20 @@
     alarmFillEl.className = info.barClass;
     alarmFillEl.style.width = alarm + '%';
     lootValueEl.textContent = loot.toLocaleString('en-US') + ' CR';
+
+    if (extractBtn) {
+      if (isActiveRun) {
+        const canExtract =
+          Array.isArray(run.cleared_room_ids) &&
+          run.cleared_room_ids.includes(run.current_room_id) &&
+          alarm < 100;
+        extractBtn.classList.remove('hidden');
+        extractBtn.disabled = isPending || !canExtract || Boolean(pendingResult);
+      } else {
+        extractBtn.classList.add('hidden');
+        extractBtn.disabled = true;
+      }
+    }
 
     if (run && alarm >= 100) {
       lockdownBannerEl.classList.remove('hidden');
@@ -361,7 +408,7 @@
     mapSvg.setAttribute('viewBox', '0 0 ' + vb.width + ' ' + vb.height);
 
     const run = state.run;
-    const isLockdown = Boolean(run && Number(run.alarm) >= 100);
+    const isLockdown = Boolean(run && (Number(run.alarm) >= 100 || run.status !== 'ACTIVE'));
     const currentId = run ? run.current_room_id : map.startRoomId;
     const clearedSet = new Set(run && Array.isArray(run.cleared_room_ids) ? run.cleared_room_ids : []);
     const optionsByRoom = new Map();
@@ -704,7 +751,7 @@
 
   function renderStartOverlay() {
     const run = state && state.run;
-    if (run) {
+    if (run || pendingResult) {
       startOverlayEl.classList.add('hidden');
       startOverlayEl.classList.remove('flex');
       return;
@@ -791,12 +838,66 @@
     startBtn.disabled = isPending || selectedStartIds.size < 1 || selectedStartIds.size > 3;
   }
 
+  function renderResultOverlay() {
+    if (!resultOverlayEl) return;
+    if (!pendingResult) {
+      resultOverlayEl.classList.add('hidden');
+      resultOverlayEl.classList.remove('flex');
+      return;
+    }
+
+    const isExtracted = pendingResult.status === 'EXTRACTED';
+    if (resultEyebrowEl) {
+      resultEyebrowEl.textContent = isExtracted ? 'Heist complete' : 'Heist failed';
+    }
+    if (resultTitleEl) {
+      resultTitleEl.textContent = isExtracted ? 'Extracted' : 'Lockdown';
+      resultTitleEl.className = isExtracted
+        ? 'mt-1 font-display text-3xl font-semibold tracking-wide text-[#00FF66]'
+        : 'mt-1 font-display text-3xl font-semibold tracking-wide text-[#FF85AD]';
+    }
+    if (resultSubtitleEl) {
+      resultSubtitleEl.textContent = isExtracted
+        ? 'Your crew pulled out with the haul.'
+        : 'Security sealed the facility before your crew escaped.';
+    }
+    if (resultLootLabelEl) {
+      resultLootLabelEl.textContent = isExtracted ? 'Loot kept' : 'Loot lost';
+    }
+    if (resultLootValueEl) {
+      const amount = isExtracted ? Number(pendingResult.loot) || 0 : Number(pendingResult.lootLost) || 0;
+      resultLootValueEl.textContent = amount.toLocaleString('en-US') + ' CR';
+      resultLootValueEl.className = isExtracted
+        ? 'font-display text-2xl font-bold text-[#00FF66]'
+        : 'font-display text-2xl font-bold text-[#FF85AD]';
+    }
+    if (resultCapturedRowEl && resultCapturedNameEl) {
+      if (!isExtracted && pendingResult.capturedAgentName) {
+        resultCapturedNameEl.textContent = pendingResult.capturedAgentName;
+        resultCapturedRowEl.classList.remove('hidden');
+        resultCapturedRowEl.classList.add('flex');
+      } else {
+        resultCapturedNameEl.textContent = '';
+        resultCapturedRowEl.classList.add('hidden');
+        resultCapturedRowEl.classList.remove('flex');
+      }
+    }
+    if (resultContinueBtn) {
+      resultContinueBtn.disabled = isPending;
+      resultContinueBtn.textContent = isPending ? 'Loading...' : 'Continue';
+    }
+
+    resultOverlayEl.classList.remove('hidden');
+    resultOverlayEl.classList.add('flex');
+  }
+
   function render() {
     renderHud();
     renderMap();
     renderSquad();
     renderEventLog();
     renderStartOverlay();
+    renderResultOverlay();
   }
 
   async function submitStart() {
@@ -807,10 +908,11 @@
     showError(errorEl, '');
     setPendingMessage('Starting...');
     startBtn.disabled = true;
+    renderHud();
     renderStartOverlay();
 
     try {
-      await fetchJson('/heist/start', {
+      const data = await fetchJson('/heist/start', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -822,8 +924,9 @@
         }),
       });
       selectedStartIds.clear();
+      pendingResult = null;
       addLogEntry('Heist started at Service Dock.', 'neutral');
-      await loadState();
+      applyResponseState(data);
     } catch (err) {
       const message = err && err.message ? err.message : 'Failed to start heist.';
       showError(startErrorEl, message);
@@ -839,14 +942,15 @@
     } finally {
       isPending = false;
       setPendingMessage('');
+      renderHud();
       renderStartOverlay();
       renderSquad();
     }
   }
 
   async function submitMove(roomId) {
-    if (isPending || !state || !state.run) return;
-    if (Number(state.run.alarm) >= 100) return;
+    if (isPending || pendingResult || !state || !state.run) return;
+    if (state.run.status !== 'ACTIVE' || Number(state.run.alarm) >= 100) return;
     if (selectedAgentId === null) {
       showError(errorEl, 'Select an acting agent first.');
       return;
@@ -861,6 +965,7 @@
     isPending = true;
     showError(errorEl, '');
     setPendingMessage('Moving...');
+    renderHud();
     renderSquad();
 
     try {
@@ -902,7 +1007,11 @@
         }
       }
 
-      await loadState();
+      if (result.result) {
+        pendingResult = result.result;
+      }
+
+      applyResponseState(result);
     } catch (err) {
       const message = err && err.message ? err.message : 'Failed to process move.';
       showError(errorEl, message);
@@ -915,7 +1024,89 @@
     } finally {
       isPending = false;
       setPendingMessage('');
+      renderHud();
       renderSquad();
+      renderResultOverlay();
+    }
+  }
+
+  async function submitExtract() {
+    if (isPending || pendingResult || !state || !state.run) return;
+    if (state.run.status !== 'ACTIVE' || Number(state.run.alarm) >= 100) return;
+
+    isPending = true;
+    showError(errorEl, '');
+    setPendingMessage('Extracting...');
+    if (extractBtn) {
+      extractBtn.disabled = true;
+      extractBtn.textContent = 'Extracting...';
+    }
+    renderSquad();
+
+    try {
+      const result = await fetchJson('/heist/extract', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          _csrf: csrfInput ? csrfInput.value : '',
+        }),
+      });
+
+      const keptLoot = result.result ? Number(result.result.loot) || 0 : Number(state.run.loot) || 0;
+      addLogEntry('Extracted safely with ' + keptLoot.toLocaleString('en-US') + ' CR.', 'success');
+      if (result.result) {
+        pendingResult = result.result;
+      }
+      applyResponseState(result);
+    } catch (err) {
+      const message = err && err.message ? err.message : 'Failed to extract from heist.';
+      showError(errorEl, message);
+      try {
+        await loadState();
+      } catch (reloadErr) {
+        const reloadMsg = reloadErr && reloadErr.message ? reloadErr.message : 'Failed to reload heist state.';
+        showError(errorEl, message + ' (' + reloadMsg + ')');
+      }
+    } finally {
+      isPending = false;
+      setPendingMessage('');
+      if (extractBtn) {
+        extractBtn.textContent = 'Extract';
+      }
+      renderHud();
+      renderSquad();
+      renderResultOverlay();
+    }
+  }
+
+  async function handleResultContinue() {
+    if (isPending) return;
+    isPending = true;
+    showError(errorEl, '');
+    if (resultErrorEl) {
+      showError(resultErrorEl, '');
+    }
+    renderResultOverlay();
+
+    try {
+      await loadState();
+      pendingResult = null;
+      renderResultOverlay();
+      renderStartOverlay();
+    } catch (err) {
+      const message = err && err.message ? err.message : 'Failed to reload heist state.';
+      if (resultErrorEl) {
+        showError(resultErrorEl, message);
+      }
+      showError(errorEl, message);
+    } finally {
+      isPending = false;
+      renderHud();
+      renderSquad();
+      renderResultOverlay();
     }
   }
 
@@ -952,6 +1143,12 @@
   }
 
   startBtn.addEventListener('click', submitStart);
+  if (extractBtn) {
+    extractBtn.addEventListener('click', submitExtract);
+  }
+  if (resultContinueBtn) {
+    resultContinueBtn.addEventListener('click', handleResultContinue);
+  }
   if (retryBtn) {
     retryBtn.addEventListener('click', retryLoadState);
   }

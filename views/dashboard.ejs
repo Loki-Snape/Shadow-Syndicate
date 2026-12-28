@@ -56,7 +56,7 @@
           <% agents.forEach(agent => {
                const status = agent.status || 'IDLE';
                const isIdle = status === 'IDLE';
-               const statusLabel = isIdle ? 'Idle' : status === 'ON_RAID' ? 'On raid' : status === 'ON_HEIST' ? 'On heist' : status === 'RECOVERING' ? 'Recovering' : status;
+               const statusLabel = isIdle ? 'Idle' : status === 'ON_RAID' ? 'On raid' : status === 'ON_HEIST' ? 'On heist' : status === 'CAPTURED' ? 'Captured' : status === 'RECOVERING' ? 'Recovering' : status;
                const hackPower = agent.hacking_power || agent.hack_stat;
                const initial = agent.name ? agent.name.trim().charAt(0).toUpperCase() : '?';
                const avatarClasses =
@@ -83,7 +83,7 @@
                       <p class="text-xs text-slate-400"><%= agent.class %></p>
                     </div>
                   </div>
-                  <span class="shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium <%= isIdle ? 'border-slate-700 bg-[#070B14] text-slate-300' : 'border-[#00F0FF]/50 bg-[#00F0FF]/10 text-[#00F0FF]' %>">
+                  <span class="shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium <%= isIdle ? 'border-slate-700 bg-[#070B14] text-slate-300' : status === 'CAPTURED' ? 'border-[#FF0055]/50 bg-[#FF0055]/10 text-[#FF85AD]' : 'border-[#00F0FF]/50 bg-[#00F0FF]/10 text-[#00F0FF]' %>">
                     <%= statusLabel %>
                   </span>
                 </div>

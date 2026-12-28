@@ -85,9 +85,19 @@
         </div>
       </div>
 
-      <div class="flex items-baseline justify-between border-t border-slate-800 pt-3">
-        <span class="text-sm text-slate-400">Loot</span>
-        <span id="heist-loot-value" class="font-display text-2xl font-bold text-[#00FF66]">0 CR</span>
+      <div class="space-y-3 border-t border-slate-800 pt-3">
+        <div class="flex items-baseline justify-between">
+          <span class="text-sm text-slate-400">Loot</span>
+          <span id="heist-loot-value" class="font-display text-2xl font-bold text-[#00FF66]">0 CR</span>
+        </div>
+        <button
+          id="heist-extract-btn"
+          type="button"
+          class="hidden w-full rounded-md border border-[#00FF66]/60 bg-[#00FF66]/10 px-4 py-2 text-sm font-semibold text-[#80FFB3] transition-colors hover:border-[#00FF66] hover:bg-[#00FF66]/20 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00FF66] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1626]"
+          disabled
+        >
+          Extract
+        </button>
       </div>
 
       <!-- Pending status -->
@@ -158,6 +168,39 @@
           Start heist
         </button>
       </div>
+    </div>
+  </div>
+  <!-- Result overlay -->
+  <div
+    id="heist-result-overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="heist-result-title"
+    class="absolute inset-0 z-40 hidden items-center justify-center bg-[#070B14]/75 p-4 backdrop-blur-[2px]"
+  >
+    <div class="panel w-full max-w-md space-y-5 p-6 text-center">
+      <div>
+        <p id="heist-result-eyebrow" class="text-xs font-medium text-slate-400">Run complete</p>
+        <h2 id="heist-result-title" class="mt-1 font-display text-3xl font-semibold tracking-wide text-white"></h2>
+        <p id="heist-result-subtitle" class="mt-1.5 text-sm text-slate-400"></p>
+      </div>
+
+      <div class="space-y-3 rounded-md border border-slate-800 bg-[#070B14] p-4">
+        <div class="flex items-baseline justify-between text-sm">
+          <span id="heist-result-loot-label" class="text-slate-400">Loot kept</span>
+          <span id="heist-result-loot-value" class="font-display text-2xl font-bold text-[#00FF66]">0 CR</span>
+        </div>
+        <div id="heist-result-captured-row" class="hidden items-baseline justify-between border-t border-slate-800 pt-3 text-sm">
+          <span class="text-slate-400">Captured</span>
+          <span id="heist-result-captured-name" class="font-medium text-[#FF99BB]"></span>
+        </div>
+      </div>
+
+      <p id="heist-result-error" role="alert" class="notice-error hidden text-left"></p>
+
+      <button id="heist-result-continue-btn" type="button" class="btn-primary w-full">
+        Continue
+      </button>
     </div>
   </div>
 </div>
