@@ -56,7 +56,7 @@
           <% agents.forEach(agent => {
                const status = agent.status || 'IDLE';
                const isIdle = status === 'IDLE';
-               const statusLabel = isIdle ? 'Idle' : status === 'ON_RAID' ? 'On raid' : status === 'RECOVERING' ? 'Recovering' : status;
+               const statusLabel = isIdle ? 'Idle' : status === 'ON_RAID' ? 'On raid' : status === 'ON_HEIST' ? 'On heist' : status === 'RECOVERING' ? 'Recovering' : status;
                const hackPower = agent.hacking_power || agent.hack_stat;
                const initial = agent.name ? agent.name.trim().charAt(0).toUpperCase() : '?';
                const avatarClasses =
