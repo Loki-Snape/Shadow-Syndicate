@@ -10,11 +10,9 @@ const { getRank } = require('./config/ranks');
 const csrfProtection = require('./middleware/csrf');
 const authRoutes = require('./routes/authRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
-const raidRoutes = require('./routes/raidRoutes');
 const heistRoutes = require('./routes/heistRoutes');
 const marketRoutes = require('./routes/marketRoutes');
 const leaderboardRoutes = require('./routes/leaderboardRoutes');
-const startRaidWorker = require('./workers/raidWorker');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -58,10 +56,14 @@ app.use(csrfProtection);
 // Mount Routes
 app.use('/', authRoutes);
 app.use('/', dashboardRoutes);
-app.use('/', raidRoutes);
 app.use('/', heistRoutes);
 app.use('/', marketRoutes);
 app.use('/', leaderboardRoutes);
+
+// Redirect retired raids route to heist
+app.get('/raids', (req, res) => {
+  return res.redirect('/heist');
+});
 
 // Root route
 app.get('/', (req, res) => {
@@ -70,9 +72,6 @@ app.get('/', (req, res) => {
   }
   res.redirect('/login');
 });
-
-// Initialize Background Workers
-startRaidWorker();
 
 app.listen(PORT, () => {
   console.log(`[Shadow Syndicate] Server listening on port ${PORT}`);

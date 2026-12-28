@@ -1,5 +1,5 @@
 const db = require('../config/db');
-const { RECRUIT_COST } = require('../config/game');
+const { recruitPrice } = require('../game/economy');
 
 function getRandomStat(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -25,10 +25,13 @@ exports.getDashboard = async (req, res) => {
       [userId]
     );
 
+    const usableAgents = agentsResult.rows.filter((a) => a.status !== 'CAPTURED').length;
+    const recruitCost = recruitPrice({ usableAgents, credits: user.credits });
+
     res.render('dashboard', {
       user,
       agents: agentsResult.rows,
-      recruitCost: RECRUIT_COST,
+      recruitCost,
       error: req.query.error || null,
       success: req.query.success || null,
     });
@@ -70,19 +73,44 @@ exports.postRecruit = async (req, res) => {
       return res.redirect('/dashboard?error=Invalid+agent+class+selected');
   }
 
-  const client = await db.pool.connect();
+  let client;
+  let discardClient = false;
   try {
+    client = await db.pool.connect();
     await client.query('BEGIN');
+    await client.query("SET LOCAL lock_timeout = '5s'");
 
-    // Check & deduct credits atomically
-    const deductResult = await client.query(
-      'UPDATE users SET credits = credits - $1 WHERE id = $2 AND credits >= $1 RETURNING credits',
-      [RECRUIT_COST, userId]
+    // Lock user row to compute recruit price safely against concurrent requests
+    const userResult = await client.query(
+      'SELECT credits FROM users WHERE id = $1 FOR UPDATE',
+      [userId]
     );
 
-    if (deductResult.rows.length === 0) {
+    if (userResult.rows.length === 0) {
       await client.query('ROLLBACK');
-      return res.redirect(`/dashboard?error=Insufficient+credits.+${RECRUIT_COST}+CR+required.`);
+      return res.redirect('/login');
+    }
+
+    const countResult = await client.query(
+      "SELECT COUNT(*)::int AS usable_count FROM agents WHERE user_id = $1 AND status <> 'CAPTURED'",
+      [userId]
+    );
+
+    const cost = recruitPrice({
+      usableAgents: countResult.rows[0].usable_count,
+      credits: userResult.rows[0].credits,
+    });
+
+    if (cost > 0) {
+      const deductResult = await client.query(
+        'UPDATE users SET credits = credits - $1 WHERE id = $2 AND credits >= $1 RETURNING credits',
+        [cost, userId]
+      );
+
+      if (deductResult.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.redirect(`/dashboard?error=Insufficient+credits.+${cost}+CR+required.`);
+      }
     }
 
     // Insert agent record
@@ -94,10 +122,20 @@ exports.postRecruit = async (req, res) => {
     await client.query('COMMIT');
     res.redirect(`/dashboard?success=Agent+${encodeURIComponent(trimmedName)}+recruited+successfully!`);
   } catch (err) {
-    await client.query('ROLLBACK');
+    discardClient = true;
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('Rollback error recruiting agent:', rollbackErr);
+      }
+    }
     console.error('Error recruiting agent:', err);
     res.redirect('/dashboard?error=Recruitment+failed.+Transaction+rolled+back.');
   } finally {
-    client.release();
+    if (client) {
+      client.release(discardClient);
+      client = null;
+    }
   }
 };

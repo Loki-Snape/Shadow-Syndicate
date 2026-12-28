@@ -38,6 +38,8 @@
   const resultSubtitleEl = document.getElementById('heist-result-subtitle');
   const resultLootLabelEl = document.getElementById('heist-result-loot-label');
   const resultLootValueEl = document.getElementById('heist-result-loot-value');
+  const resultRepRowEl = document.getElementById('heist-result-rep-row');
+  const resultRepValueEl = document.getElementById('heist-result-rep-value');
   const resultCapturedRowEl = document.getElementById('heist-result-captured-row');
   const resultCapturedNameEl = document.getElementById('heist-result-captured-name');
   const resultErrorEl = document.getElementById('heist-result-error');
@@ -862,14 +864,26 @@
         : 'Security sealed the facility before your crew escaped.';
     }
     if (resultLootLabelEl) {
-      resultLootLabelEl.textContent = isExtracted ? 'Loot kept' : 'Loot lost';
+      resultLootLabelEl.textContent = isExtracted ? 'Credits added' : 'Loot lost';
     }
     if (resultLootValueEl) {
       const amount = isExtracted ? Number(pendingResult.loot) || 0 : Number(pendingResult.lootLost) || 0;
-      resultLootValueEl.textContent = amount.toLocaleString('en-US') + ' CR';
+      resultLootValueEl.textContent = (isExtracted ? '+' : '') + amount.toLocaleString('en-US') + ' CR';
       resultLootValueEl.className = isExtracted
         ? 'font-display text-2xl font-bold text-[#00FF66]'
         : 'font-display text-2xl font-bold text-[#FF85AD]';
+    }
+    if (resultRepRowEl && resultRepValueEl) {
+      if (isExtracted) {
+        const rep = Number(pendingResult.reputationGained) || 0;
+        resultRepValueEl.textContent = '+' + rep.toLocaleString('en-US') + ' REP';
+        resultRepRowEl.classList.remove('hidden');
+        resultRepRowEl.classList.add('flex');
+      } else {
+        resultRepValueEl.textContent = '+0 REP';
+        resultRepRowEl.classList.add('hidden');
+        resultRepRowEl.classList.remove('flex');
+      }
     }
     if (resultCapturedRowEl && resultCapturedNameEl) {
       if (!isExtracted && pendingResult.capturedAgentName) {
@@ -1056,7 +1070,9 @@
       });
 
       const keptLoot = result.result ? Number(result.result.loot) || 0 : Number(state.run.loot) || 0;
-      addLogEntry('Extracted safely with ' + keptLoot.toLocaleString('en-US') + ' CR.', 'success');
+      const repGained = result.result ? Number(result.result.reputationGained) || 0 : 0;
+      const repSuffix = repGained > 0 ? ' and +' + repGained.toLocaleString('en-US') + ' REP' : '';
+      addLogEntry('Extracted safely with +' + keptLoot.toLocaleString('en-US') + ' CR' + repSuffix + '.', 'success');
       if (result.result) {
         pendingResult = result.result;
       }

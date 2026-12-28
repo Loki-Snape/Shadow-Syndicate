@@ -2,6 +2,7 @@ const db = require('../config/db');
 const { resolveStats, calculateOdds } = require('../game/rules');
 const { getMap, neighbors, publicMap } = require('../game/maps');
 const { resolveHeistMove, resolveHeistEnd } = require('../game/heist');
+const { heistRewards } = require('../game/economy');
 
 function parsePositiveInt(value) {
   if (typeof value === 'number') {
@@ -459,6 +460,7 @@ exports.postMove = async (req, res) => {
         status: endResult.status,
         loot: endResult.loot,
         lootLost: endResult.lootLost,
+        reputationGained: 0,
         capturedAgentId: endResult.capturedAgentId,
         capturedAgentName: capturedAgent ? capturedAgent.name : null,
         releasedAgentIds: endResult.releasedAgentIds,
@@ -569,6 +571,23 @@ exports.postExtract = async (req, res) => {
       );
     }
 
+    const rewards = heistRewards(endResult.loot);
+    if (rewards.credits > 0) {
+      await client.query(
+        `UPDATE users
+         SET credits = credits + $1,
+             reputation = reputation + $2
+         WHERE id = $3`,
+        [rewards.credits, rewards.reputation, userId]
+      );
+
+      await client.query(
+        `INSERT INTO transactions (user_id, amount, type, description)
+         VALUES ($1, $2, 'HEIST_REWARD', $3)`,
+        [userId, rewards.credits, `Heist extraction reward: ${map.name}`]
+      );
+    }
+
     await client.query('COMMIT');
 
     const squad = squadResult.rows.map((row) =>
@@ -588,6 +607,7 @@ exports.postExtract = async (req, res) => {
         status: endResult.status,
         loot: endResult.loot,
         lootLost: endResult.lootLost,
+        reputationGained: rewards.reputation,
         capturedAgentId: null,
         capturedAgentName: null,
         releasedAgentIds: endResult.releasedAgentIds,
