@@ -62,14 +62,15 @@ Launch any `IDLE` operative against a corporate target (`controllers/raidControl
 ### Black Market (`/market`)
 Transacted atomically with row locks (`FOR UPDATE`) on item stock, user credits, and inventory.
 
-Seeded catalog (`migrations/002_market_stock_and_seed.sql`):
+Catalog (`migrations/005_market_catalog.sql`):
 
-| Item | Type | Price | Bonuses | Initial Stock |
-|------|------|-------|---------|---------------|
-| **Encrypted Corporate Data Chip** | `CONSUMABLE` | 450 CR | — | 100 |
-| **Aegis Shield Bypass Key** | `CYBERWARE` | 850 CR | +5 Hack, +10 Stealth | 30 |
-| **Quantum Decryptor Node** | `GADGET` | 1,200 CR | +15 Hack | 50 |
-| **Neural Interface Overclock** | `CYBERWARE` | 2,500 CR | +20 Hack, +5 Stealth | 15 |
+| Item | Type | Price | Bonuses |
+|------|------|-------|---------|
+| **Encrypted Corporate Data Chip** | `CONSUMABLE` | 800 CR | — |
+| **Quantum Decryptor Node** | `CYBERWARE` | 1,200 CR | +8 Hack |
+| **Neural Combat Rig** | `CYBERWARE` | 1,800 CR | +10 Combat |
+| **Aegis Shield Bypass Key** | `GADGET` | 2,500 CR | +6 Stealth |
+| **Neural Interface Overclock** | `CYBERWARE` | 2,500 CR | +20 Hack, +5 Stealth |
 
 ### Reputation Ranks (`config/ranks.js`)
 Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
@@ -117,8 +118,9 @@ Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
    psql "$DATABASE_URL" -f migrations/002_market_stock_and_seed.sql
    psql "$DATABASE_URL" -f migrations/003_starting_credits.sql
    psql "$DATABASE_URL" -f migrations/004_sessions.sql
+   psql "$DATABASE_URL" -f migrations/005_market_catalog.sql
    ```
-   All four migrations are safe to re-run.
+   All five migrations are safe to re-run.
 
 4. **Start the dev server** (compiles Tailwind CSS to `public/css/app.css` and starts Node with `--watch`):
    ```bash
@@ -135,7 +137,7 @@ Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
 
 ## Deploying to Render
 
-1. Run migrations `001` through `004` (in order) against your production PostgreSQL database (for example, Neon).
+1. Run migrations `001` through `005` (in order) against your production PostgreSQL database (for example, Neon).
 2. Create a **Web Service** on Render pointing to this repository.
 3. Configure the service:
    - **Build Command:** `npm install && npm run build:css`
