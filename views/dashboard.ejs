@@ -1,32 +1,30 @@
-<!-- City banner -->
-<section class="relative h-[180px] w-full overflow-hidden border-b border-slate-800 bg-[#070B14]">
-  <%- include('partials/city') %>
-  <div class="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070B14]/85 via-[#070B14]/45 to-transparent"></div>
-  <div class="relative z-10 mx-auto flex h-full max-w-6xl flex-col justify-center px-4 sm:px-6">
-    <p class="text-xs font-medium text-[#00F0FF]"><%= user.username %></p>
-    <h1 class="mt-1 font-display text-3xl font-bold tracking-wide text-white sm:text-4xl">
-      <%= getRank(user.reputation || 0) %>
-    </h1>
-    <p class="mt-1 text-sm text-slate-300"><%= user.reputation || 0 %> REP</p>
-  </div>
-</section>
+<main class="mx-auto w-full max-w-6xl min-w-0 space-y-6 px-4 py-8 sm:px-6">
+  <!-- Header panel -->
+  <header class="panel flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+    <div class="min-w-0">
+      <p class="text-xs font-medium text-[#00F0FF]"><%= user.username %></p>
+      <h1 class="mt-1 font-display text-3xl font-semibold tracking-wide text-white sm:text-4xl">
+        <%= getRank(user.reputation || 0) %>
+      </h1>
+      <p class="mt-1 text-sm text-slate-400"><%= user.reputation || 0 %> REP</p>
+    </div>
 
-<main class="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-  <!-- Stat strip -->
-  <div class="panel flex flex-col divide-y divide-slate-800 sm:flex-row sm:divide-x sm:divide-y-0">
-    <div class="flex flex-1 items-baseline justify-between gap-4 px-5 py-4 sm:block">
-      <p class="text-sm text-slate-400">Liquid credits</p>
-      <p class="font-display text-2xl font-bold text-[#00FF66] sm:mt-1 sm:text-3xl">
-        <%= Number(user.credits).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR
-      </p>
+    <!-- Stat strip -->
+    <div class="flex flex-col divide-y divide-slate-800 rounded-md border border-slate-800 bg-[#070B14] sm:flex-row sm:divide-x sm:divide-y-0">
+      <div class="min-w-0 px-5 py-3">
+        <p class="text-xs text-slate-400">Liquid credits</p>
+        <p class="mt-0.5 whitespace-nowrap font-display text-2xl font-bold text-[#00FF66]">
+          <%= Number(user.credits).toLocaleString('en-US', { minimumFractionDigits: 2 }) %> CR
+        </p>
+      </div>
+      <div class="min-w-0 px-5 py-3">
+        <p class="text-xs text-slate-400">Crew size</p>
+        <p class="mt-0.5 whitespace-nowrap font-display text-2xl font-bold text-white">
+          <%= agents.length %> <%= agents.length === 1 ? 'agent' : 'agents' %>
+        </p>
+      </div>
     </div>
-    <div class="flex flex-1 items-baseline justify-between gap-4 px-5 py-4 sm:block">
-      <p class="text-sm text-slate-400">Crew size</p>
-      <p class="font-display text-2xl font-bold text-white sm:mt-1 sm:text-3xl">
-        <%= agents.length %> <%= agents.length === 1 ? 'agent' : 'agents' %>
-      </p>
-    </div>
-  </div>
+  </header>
 
   <!-- Notifications -->
   <% if (error) { %>
@@ -38,12 +36,14 @@
   <% } %>
 
   <!-- Main grid: crew cards first, recruit form beside them -->
-  <div class="grid grid-cols-1 gap-8 lg:grid-cols-3">
+  <div class="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-3">
     <!-- Crew roster -->
-    <section class="space-y-4 lg:col-span-2">
-      <div class="flex items-baseline justify-between">
-        <h2 class="font-display text-xl font-semibold tracking-wide text-white">Your crew</h2>
-        <span class="text-sm text-slate-400"><%= agents.length %> <%= agents.length === 1 ? 'agent' : 'agents' %></span>
+    <section class="min-w-0 space-y-4 lg:col-span-2">
+      <div class="flex items-center justify-between gap-4">
+        <h2 class="section-heading">Your crew</h2>
+        <span class="rounded-md bg-[#070B14]/75 px-2.5 py-1 text-xs font-medium text-slate-300">
+          <%= agents.length %> <%= agents.length === 1 ? 'agent' : 'agents' %>
+        </span>
       </div>
 
       <% if (agents.length === 0) { %>
@@ -52,7 +52,7 @@
           <p class="mt-1 text-sm text-slate-400">Use the recruit form to add your first agent.</p>
         </div>
       <% } else { %>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
           <% agents.forEach(agent => {
                const status = agent.status || 'IDLE';
                const isIdle = status === 'IDLE';
@@ -68,7 +68,7 @@
                    ? 'border-[#00FF66]/40 bg-[#00FF66]/15 text-[#00FF66]'
                    : 'border-slate-600 bg-slate-800 text-slate-200';
           %>
-            <article class="panel flex flex-col justify-between p-5">
+            <article class="panel flex min-w-0 flex-col justify-between p-5">
               <div>
                 <div class="flex items-start justify-between gap-3">
                   <div class="flex min-w-0 items-center gap-3">
@@ -110,9 +110,9 @@
     </section>
 
     <!-- Recruit form -->
-    <aside class="panel h-fit p-6 lg:col-span-1">
-      <h2 class="font-display text-xl font-semibold tracking-wide text-white">Recruit agent</h2>
-      <p class="mt-1 text-sm text-slate-400">
+    <aside class="panel h-fit min-w-0 p-6 lg:col-span-1">
+      <h2 class="font-display text-2xl font-semibold tracking-wide text-white">Recruit agent</h2>
+      <p class="mt-1.5 text-sm text-slate-400">
         Cost: <span class="font-medium text-[#00FF66]"><%= Number(recruitCost).toFixed(2) %> CR</span> per agent
       </p>
 

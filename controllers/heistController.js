@@ -150,10 +150,12 @@ exports.postStart = async (req, res) => {
     return res.status(404).json({ error: 'Heist map not found.' });
   }
 
+  const startTime = Date.now();
   let client;
   try {
     client = await db.pool.connect();
     await client.query('BEGIN');
+    await client.query("SET LOCAL lock_timeout = '5s'");
 
     const agentUpdate = await client.query(
       `UPDATE agents
@@ -213,6 +215,10 @@ exports.postStart = async (req, res) => {
       }
     }
 
+    if (err && err.code === '55P03') {
+      return res.status(409).json({ error: 'Heist is busy, try again.' });
+    }
+
     if (err && err.code === '23505') {
       return res.status(409).json({ error: 'You already have an active heist.' });
     }
@@ -223,6 +229,7 @@ exports.postStart = async (req, res) => {
     if (client) {
       client.release();
     }
+    console.log(`[Heist] start finished in ${Date.now() - startTime}ms`);
   }
 };
 
@@ -239,10 +246,12 @@ exports.postMove = async (req, res) => {
     return res.status(400).json({ error: 'A valid room ID is required.' });
   }
 
+  const startTime = Date.now();
   let client;
   try {
     client = await db.pool.connect();
     await client.query('BEGIN');
+    await client.query("SET LOCAL lock_timeout = '5s'");
 
     const runResult = await client.query(
       `SELECT id, user_id, map_id, status, alarm, current_room_id,
@@ -357,11 +366,16 @@ exports.postMove = async (req, res) => {
       }
     }
 
+    if (err && err.code === '55P03') {
+      return res.status(409).json({ error: 'Heist is busy, try again.' });
+    }
+
     console.error('Error processing heist move:', err);
     return res.status(500).json({ error: 'Failed to process heist move.' });
   } finally {
     if (client) {
       client.release();
     }
+    console.log(`[Heist] move finished in ${Date.now() - startTime}ms`);
   }
 };

@@ -7,6 +7,10 @@
     @apply rounded-lg border border-slate-700 bg-[#0E1626];
   }
 
+  .section-heading {
+    @apply inline-block rounded-md bg-[#070B14]/75 px-3 py-1 font-display text-xl font-semibold tracking-wide text-white;
+  }
+
   .btn-primary {
     @apply rounded-md bg-[#00F0FF] px-4 py-2.5 text-sm font-semibold text-[#070B14] transition-colors hover:bg-[#33F3FF] disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1626];
   }
@@ -31,7 +35,7 @@
     min-height: calc(100dvh - var(--nav-h, 56px));
   }
 
-  @media (min-width: 1024px) {
+  @media (min-width: 768px) {
     .heist-shell {
       height: calc(100dvh - var(--nav-h, 56px));
       overflow: hidden;
@@ -55,6 +59,10 @@
 .heist-room-node:focus-visible .heist-room-shape {
   stroke: #ffffff;
   stroke-width: 5;
+}
+
+.heist-map-shade {
+  background: radial-gradient(ellipse 76% 68% at 50% 50%, rgba(7, 11, 20, 0.72) 0%, rgba(7, 11, 20, 0.38) 58%, rgba(7, 11, 20, 0) 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {

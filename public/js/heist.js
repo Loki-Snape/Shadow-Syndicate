@@ -11,6 +11,8 @@
   const alarmFillEl = document.getElementById('heist-alarm-fill');
   const lootValueEl = document.getElementById('heist-loot-value');
   const errorEl = document.getElementById('heist-error');
+  const pendingEl = document.getElementById('heist-pending');
+  const mapPendingEl = document.getElementById('heist-map-pending');
   const lockdownBannerEl = document.getElementById('heist-lockdown-banner');
   const mapSvg = document.getElementById('heist-map-svg');
   const squadListEl = document.getElementById('heist-squad-list');
@@ -59,6 +61,31 @@
     }
     target.textContent = message;
     target.classList.remove('hidden');
+  }
+
+  function setPendingMessage(message) {
+    if (!message) {
+      if (pendingEl) {
+        pendingEl.textContent = '';
+        pendingEl.classList.add('hidden');
+      }
+      if (mapPendingEl) {
+        mapPendingEl.classList.add('hidden');
+      }
+      mapSvg.classList.remove('opacity-70');
+      mapSvg.removeAttribute('aria-busy');
+      return;
+    }
+    if (pendingEl) {
+      pendingEl.textContent = message;
+      pendingEl.classList.remove('hidden');
+    }
+    if (mapPendingEl) {
+      mapPendingEl.textContent = message;
+      mapPendingEl.classList.remove('hidden');
+    }
+    mapSvg.classList.add('opacity-70');
+    mapSvg.setAttribute('aria-busy', 'true');
   }
 
   function alarmStageInfo(alarm) {
@@ -298,23 +325,7 @@
       roomMap.set(room.id, room);
     });
 
-    // Subtle coordinate grid frame
-    const bgLayer = svgEl('g');
-    const borderRect = svgEl('rect', {
-      x: 20,
-      y: 20,
-      width: vb.width - 40,
-      height: vb.height - 40,
-      rx: 14,
-      fill: '#070B14',
-      'fill-opacity': '0.52',
-      stroke: '#1E293B',
-      'stroke-width': 2,
-    });
-    bgLayer.appendChild(borderRect);
-    mapSvg.appendChild(bgLayer);
-
-    // Corridors layer
+    // Corridors layer (directly over the bright city background with no border box)
     const edgeLayer = svgEl('g');
     map.edges.forEach(function (pair) {
       const a = roomMap.get(pair[0]);
@@ -405,10 +416,10 @@
           : null;
 
       if (isReachable) {
-        const ring = createRoomShape(room.type, 46, {
+        const ring = createRoomShape(room.type, 50, {
           fill: 'none',
           stroke: '#00F0FF',
-          'stroke-width': 3,
+          'stroke-width': 3.5,
           class: 'heist-room-reachable-ring',
         });
         group.appendChild(ring);
@@ -443,7 +454,7 @@
       }
 
       // Main node shape
-      const shape = createRoomShape(room.type, 36, {
+      const shape = createRoomShape(room.type, 39, {
         fill: fill,
         stroke: stroke,
         'stroke-width': strokeWidth,
@@ -454,11 +465,11 @@
       // Type glyph letter inside node
       const glyph = svgEl('text', {
         x: 0,
-        y: 6,
+        y: 7,
         'text-anchor': 'middle',
         fill: iconColor,
         'font-family': '"Chakra Petch", sans-serif',
-        'font-size': '19',
+        'font-size': '21',
         'font-weight': '700',
       });
       glyph.textContent =
@@ -471,22 +482,22 @@
       // Odds pill above reachable rooms (strictly from server options)
       if (isReachable && selectedOdds !== null) {
         const pill = svgEl('rect', {
-          x: -36,
-          y: -76,
-          width: 72,
-          height: 26,
-          rx: 13,
+          x: -41,
+          y: -84,
+          width: 82,
+          height: 30,
+          rx: 15,
           fill: '#070B14',
           stroke: '#00F0FF',
-          'stroke-width': 2,
+          'stroke-width': 2.5,
         });
         const pillText = svgEl('text', {
           x: 0,
-          y: -58,
+          y: -63,
           'text-anchor': 'middle',
           fill: '#00F0FF',
           'font-family': '"Chakra Petch", sans-serif',
-          'font-size': '15',
+          'font-size': '17',
           'font-weight': '700',
         });
         pillText.textContent = selectedOdds + '%';
@@ -494,20 +505,20 @@
         group.appendChild(pillText);
       } else if (isCurrent) {
         const herePill = svgEl('rect', {
-          x: -38,
-          y: -76,
-          width: 76,
-          height: 24,
-          rx: 12,
+          x: -42,
+          y: -84,
+          width: 84,
+          height: 28,
+          rx: 14,
           fill: '#00F0FF',
         });
         const hereText = svgEl('text', {
           x: 0,
-          y: -59,
+          y: -65,
           'text-anchor': 'middle',
           fill: '#070B14',
           'font-family': '"IBM Plex Sans", sans-serif',
-          'font-size': '12',
+          'font-size': '14',
           'font-weight': '700',
         });
         hereText.textContent = 'Here';
@@ -515,15 +526,19 @@
         group.appendChild(hereText);
       }
 
-      // Room name label
+      // Room name label (larger, crisp halo over the bright city)
       const nameText = svgEl('text', {
         x: 0,
-        y: 62,
+        y: 68,
         'text-anchor': 'middle',
         fill: labelColor,
+        stroke: '#070B14',
+        'stroke-width': 6,
+        'stroke-linejoin': 'round',
+        'paint-order': 'stroke',
         'font-family': '"Chakra Petch", sans-serif',
-        'font-size': '17',
-        'font-weight': '600',
+        'font-size': '22',
+        'font-weight': '700',
       });
       nameText.textContent = room.name;
       group.appendChild(nameText);
@@ -531,11 +546,16 @@
       // Room meta label (type, difficulty, loot)
       const metaText = svgEl('text', {
         x: 0,
-        y: 82,
+        y: 92,
         'text-anchor': 'middle',
-        fill: isCleared ? '#00FF66' : '#94A3B8',
+        fill: isCleared ? '#00FF66' : '#CBD5E1',
+        stroke: '#070B14',
+        'stroke-width': 5,
+        'stroke-linejoin': 'round',
+        'paint-order': 'stroke',
         'font-family': '"IBM Plex Sans", sans-serif',
-        'font-size': '13',
+        'font-size': '16',
+        'font-weight': '500',
       });
       if (room.type === 'entry') {
         metaText.textContent = 'Entry';
@@ -716,6 +736,7 @@
     });
 
     selectedCountEl.textContent = selectedStartIds.size + ' of 3 selected';
+    startBtn.textContent = isPending ? 'Starting...' : 'Start heist';
     startBtn.disabled = isPending || selectedStartIds.size < 1 || selectedStartIds.size > 3;
   }
 
@@ -733,6 +754,7 @@
     isPending = true;
     showError(startErrorEl, '');
     showError(errorEl, '');
+    setPendingMessage('Starting...');
     startBtn.disabled = true;
     renderStartOverlay();
 
@@ -755,6 +777,7 @@
       showError(startErrorEl, err.message);
     } finally {
       isPending = false;
+      setPendingMessage('');
       renderStartOverlay();
       renderSquad();
     }
@@ -776,6 +799,7 @@
 
     isPending = true;
     showError(errorEl, '');
+    setPendingMessage('Moving...');
     renderSquad();
 
     try {
@@ -822,6 +846,7 @@
       showError(errorEl, err.message);
     } finally {
       isPending = false;
+      setPendingMessage('');
       renderSquad();
     }
   }
