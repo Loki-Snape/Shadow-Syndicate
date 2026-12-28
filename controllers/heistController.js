@@ -61,6 +61,7 @@ function computeOptions(map, run, squad) {
 }
 
 exports.getState = async (req, res) => {
+  const startTime = Date.now();
   try {
     const userId = req.session.userId;
 
@@ -121,6 +122,8 @@ exports.getState = async (req, res) => {
   } catch (err) {
     console.error('Error loading heist state:', err);
     return res.status(500).json({ error: 'Failed to load heist state.' });
+  } finally {
+    console.log(`[Heist] state finished in ${Date.now() - startTime}ms`);
   }
 };
 
@@ -152,6 +155,7 @@ exports.postStart = async (req, res) => {
 
   const startTime = Date.now();
   let client;
+  let discardClient = false;
   try {
     client = await db.pool.connect();
     await client.query('BEGIN');
@@ -207,6 +211,7 @@ exports.postStart = async (req, res) => {
       options: computeOptions(map, run, squad),
     });
   } catch (err) {
+    discardClient = true;
     if (client) {
       try {
         await client.query('ROLLBACK');
@@ -227,7 +232,8 @@ exports.postStart = async (req, res) => {
     return res.status(500).json({ error: 'Failed to start heist.' });
   } finally {
     if (client) {
-      client.release();
+      client.release(discardClient);
+      client = null;
     }
     console.log(`[Heist] start finished in ${Date.now() - startTime}ms`);
   }
@@ -248,6 +254,7 @@ exports.postMove = async (req, res) => {
 
   const startTime = Date.now();
   let client;
+  let discardClient = false;
   try {
     client = await db.pool.connect();
     await client.query('BEGIN');
@@ -358,6 +365,7 @@ exports.postMove = async (req, res) => {
       options: computeOptions(map, updatedRun, squad),
     });
   } catch (err) {
+    discardClient = true;
     if (client) {
       try {
         await client.query('ROLLBACK');
@@ -374,7 +382,8 @@ exports.postMove = async (req, res) => {
     return res.status(500).json({ error: 'Failed to process heist move.' });
   } finally {
     if (client) {
-      client.release();
+      client.release(discardClient);
+      client = null;
     }
     console.log(`[Heist] move finished in ${Date.now() - startTime}ms`);
   }

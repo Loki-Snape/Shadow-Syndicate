@@ -18,6 +18,32 @@
       xmlns="http://www.w3.org/2000/svg"
     ></svg>
 
+    <!-- Initial loading overlay -->
+    <div
+      id="heist-loading"
+      role="status"
+      aria-live="polite"
+      class="absolute inset-0 z-20 flex items-center justify-center bg-[#070B14]/70 p-4"
+    >
+      <div class="panel px-5 py-3 text-sm font-medium text-[#00F0FF]">
+        Loading map...
+      </div>
+    </div>
+
+    <!-- Initial load error overlay -->
+    <div
+      id="heist-load-error"
+      role="alert"
+      class="absolute inset-0 z-20 hidden items-center justify-center bg-[#070B14]/70 p-4"
+    >
+      <div class="panel w-full max-w-sm space-y-4 p-6 text-center">
+        <p id="heist-load-error-text" class="text-sm text-[#FF99BB]"></p>
+        <button id="heist-retry-btn" type="button" class="btn-primary w-full sm:w-auto">
+          Retry
+        </button>
+      </div>
+    </div>
+
     <!-- Subtle pending badge on map -->
     <div
       id="heist-map-pending"
@@ -73,7 +99,16 @@
       ></div>
 
       <!-- Error banner -->
-      <div id="heist-error" role="alert" class="notice-error hidden"></div>
+      <div id="heist-error-box" role="alert" class="notice-error hidden space-y-3">
+        <p id="heist-error"></p>
+        <button
+          id="heist-error-retry-btn"
+          type="button"
+          class="rounded-md border border-slate-700 bg-[#070B14] px-3 py-1.5 text-xs font-medium text-[#FF85AD] transition-colors hover:border-[#FF0055]/70 hover:bg-[#FF0055]/10 hover:text-[#FF99BB] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF0055]"
+        >
+          Retry
+        </button>
+      </div>
 
       <!-- Lockdown banner -->
       <div id="heist-lockdown-banner" role="alert" class="hidden rounded-md border border-[#FF0055]/60 bg-[#FF0055]/15 px-3.5 py-2.5">

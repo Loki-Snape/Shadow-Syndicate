@@ -1,5 +1,6 @@
 (function () {
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  const FETCH_TIMEOUT_MS = 30000;
 
   const root = document.getElementById('heist-root');
   if (!root) return;
@@ -10,9 +11,15 @@
   const alarmValueEl = document.getElementById('heist-alarm-value');
   const alarmFillEl = document.getElementById('heist-alarm-fill');
   const lootValueEl = document.getElementById('heist-loot-value');
+  const errorBoxEl = document.getElementById('heist-error-box');
   const errorEl = document.getElementById('heist-error');
+  const errorRetryBtn = document.getElementById('heist-error-retry-btn');
   const pendingEl = document.getElementById('heist-pending');
   const mapPendingEl = document.getElementById('heist-map-pending');
+  const loadingEl = document.getElementById('heist-loading');
+  const loadErrorEl = document.getElementById('heist-load-error');
+  const loadErrorTextEl = document.getElementById('heist-load-error-text');
+  const retryBtn = document.getElementById('heist-retry-btn');
   const lockdownBannerEl = document.getElementById('heist-lockdown-banner');
   const mapSvg = document.getElementById('heist-map-svg');
   const squadListEl = document.getElementById('heist-squad-list');
@@ -54,13 +61,38 @@
   }
 
   function showError(target, message) {
+    const container = target === errorEl && errorBoxEl ? errorBoxEl : target;
     if (!message) {
       target.textContent = '';
-      target.classList.add('hidden');
+      container.classList.add('hidden');
       return;
     }
     target.textContent = message;
-    target.classList.remove('hidden');
+    container.classList.remove('hidden');
+  }
+
+  function setLoadingVisible(visible) {
+    if (!loadingEl) return;
+    if (visible) {
+      loadingEl.classList.remove('hidden');
+      loadingEl.classList.add('flex');
+    } else {
+      loadingEl.classList.add('hidden');
+      loadingEl.classList.remove('flex');
+    }
+  }
+
+  function showLoadError(message) {
+    if (!loadErrorEl || !loadErrorTextEl) return;
+    if (!message) {
+      loadErrorTextEl.textContent = '';
+      loadErrorEl.classList.add('hidden');
+      loadErrorEl.classList.remove('flex');
+      return;
+    }
+    loadErrorTextEl.textContent = message;
+    loadErrorEl.classList.remove('hidden');
+    loadErrorEl.classList.add('flex');
   }
 
   function setPendingMessage(message) {
@@ -180,8 +212,27 @@
   }
 
   async function fetchJson(url, options) {
-    const response = await fetch(url, options);
-    const rawText = await response.text();
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(function () {
+      controller.abort();
+    }, FETCH_TIMEOUT_MS);
+
+    const fetchOptions = Object.assign({}, options, { signal: controller.signal });
+    let response;
+    let rawText;
+
+    try {
+      response = await fetch(url, fetchOptions);
+      rawText = await response.text();
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('Request timed out after 30 seconds. Try again.');
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+
     let data = null;
 
     if (rawText) {
@@ -774,7 +825,17 @@
       addLogEntry('Heist started at Service Dock.', 'neutral');
       await loadState();
     } catch (err) {
-      showError(startErrorEl, err.message);
+      const message = err && err.message ? err.message : 'Failed to start heist.';
+      showError(startErrorEl, message);
+      showError(errorEl, message);
+      try {
+        await loadState();
+      } catch (reloadErr) {
+        const reloadMsg = reloadErr && reloadErr.message ? reloadErr.message : 'Failed to reload heist state.';
+        const combined = message + ' (' + reloadMsg + ')';
+        showError(startErrorEl, combined);
+        showError(errorEl, combined);
+      }
     } finally {
       isPending = false;
       setPendingMessage('');
@@ -843,7 +904,14 @@
 
       await loadState();
     } catch (err) {
-      showError(errorEl, err.message);
+      const message = err && err.message ? err.message : 'Failed to process move.';
+      showError(errorEl, message);
+      try {
+        await loadState();
+      } catch (reloadErr) {
+        const reloadMsg = reloadErr && reloadErr.message ? reloadErr.message : 'Failed to reload heist state.';
+        showError(errorEl, message + ' (' + reloadMsg + ')');
+      }
     } finally {
       isPending = false;
       setPendingMessage('');
@@ -851,11 +919,58 @@
     }
   }
 
+  function retryLoadState() {
+    if (isPending) return;
+    isPending = true;
+    showError(errorEl, '');
+    showError(startErrorEl, '');
+    if (!state) {
+      showLoadError('');
+      setLoadingVisible(true);
+    } else {
+      setPendingMessage('Loading map...');
+    }
+
+    loadState()
+      .then(function () {
+        setLoadingVisible(false);
+        showLoadError('');
+      })
+      .catch(function (err) {
+        const message = err && err.message ? err.message : 'Failed to load heist state.';
+        if (!state) {
+          setLoadingVisible(false);
+          showLoadError(message);
+        }
+        showError(errorEl, message);
+      })
+      .finally(function () {
+        isPending = false;
+        setPendingMessage('');
+        renderSquad();
+      });
+  }
+
   startBtn.addEventListener('click', submitStart);
+  if (retryBtn) {
+    retryBtn.addEventListener('click', retryLoadState);
+  }
+  if (errorRetryBtn) {
+    errorRetryBtn.addEventListener('click', retryLoadState);
+  }
   window.addEventListener('resize', fitShellHeight);
   fitShellHeight();
 
-  loadState().catch(function (err) {
-    showError(errorEl, err.message);
-  });
+  setLoadingVisible(true);
+  loadState()
+    .then(function () {
+      setLoadingVisible(false);
+      showLoadError('');
+    })
+    .catch(function (err) {
+      const message = err && err.message ? err.message : 'Failed to load heist state.';
+      setLoadingVisible(false);
+      showLoadError(message);
+      showError(errorEl, message);
+    });
 })();
