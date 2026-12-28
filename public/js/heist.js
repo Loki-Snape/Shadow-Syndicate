@@ -1107,6 +1107,9 @@
       renderHud();
       renderSquad();
       renderResultOverlay();
+      if (state) {
+        renderStartOverlay();
+      }
     }
   }
 
@@ -1139,6 +1142,9 @@
         isPending = false;
         setPendingMessage('');
         renderSquad();
+        if (state) {
+          renderStartOverlay();
+        }
       });
   }
 
