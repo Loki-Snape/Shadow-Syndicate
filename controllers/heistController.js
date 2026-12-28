@@ -21,6 +21,17 @@ function formatRun(run) {
   };
 }
 
+function withResolvedStats(agent) {
+  return {
+    ...agent,
+    stats: resolveStats(agent),
+  };
+}
+
+exports.getHeistPage = (req, res) => {
+  return res.render('heist');
+};
+
 function computeOptions(map, run, squad) {
   const visibleMap = publicMap(map, run.revealed_room_ids);
   const clearedSet = new Set(run.cleared_room_ids);
@@ -76,7 +87,7 @@ exports.getState = async (req, res) => {
         run: null,
         map: publicMap(defaultMap),
         squad: [],
-        idleAgents: idleAgentsResult.rows,
+        idleAgents: idleAgentsResult.rows.map(withResolvedStats),
         options: [],
       });
     }
@@ -98,12 +109,14 @@ exports.getState = async (req, res) => {
       [run.id]
     );
 
+    const squad = squadResult.rows.map(withResolvedStats);
+
     return res.json({
       run,
       map: publicMap(map, run.revealed_room_ids),
-      squad: squadResult.rows,
-      idleAgents: idleAgentsResult.rows,
-      options: computeOptions(map, run, squadResult.rows),
+      squad,
+      idleAgents: idleAgentsResult.rows.map(withResolvedStats),
+      options: computeOptions(map, run, squad),
     });
   } catch (err) {
     console.error('Error loading heist state:', err);
@@ -137,8 +150,9 @@ exports.postStart = async (req, res) => {
     return res.status(404).json({ error: 'Heist map not found.' });
   }
 
-  const client = await db.pool.connect();
+  let client;
   try {
+    client = await db.pool.connect();
     await client.query('BEGIN');
 
     const agentUpdate = await client.query(
@@ -176,11 +190,13 @@ exports.postStart = async (req, res) => {
 
     await client.query('COMMIT');
 
-    const squad = agentUpdate.rows.map((agent) => ({
-      ...agent,
-      injured: false,
-      captured: false,
-    }));
+    const squad = agentUpdate.rows.map((agent) =>
+      withResolvedStats({
+        ...agent,
+        injured: false,
+        captured: false,
+      })
+    );
 
     return res.status(201).json({
       run,
@@ -189,10 +205,12 @@ exports.postStart = async (req, res) => {
       options: computeOptions(map, run, squad),
     });
   } catch (err) {
-    try {
-      await client.query('ROLLBACK');
-    } catch (rollbackErr) {
-      console.error('Rollback error starting heist:', rollbackErr);
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('Rollback error starting heist:', rollbackErr);
+      }
     }
 
     if (err && err.code === '23505') {
@@ -202,7 +220,9 @@ exports.postStart = async (req, res) => {
     console.error('Error starting heist:', err);
     return res.status(500).json({ error: 'Failed to start heist.' });
   } finally {
-    client.release();
+    if (client) {
+      client.release();
+    }
   }
 };
 
@@ -219,8 +239,9 @@ exports.postMove = async (req, res) => {
     return res.status(400).json({ error: 'A valid room ID is required.' });
   }
 
-  const client = await db.pool.connect();
+  let client;
   try {
+    client = await db.pool.connect();
     await client.query('BEGIN');
 
     const runResult = await client.query(
@@ -309,8 +330,11 @@ exports.postMove = async (req, res) => {
 
     await client.query('COMMIT');
 
+    const squad = squadResult.rows.map(withResolvedStats);
+
     return res.json({
       run: updatedRun,
+      squad,
       move: {
         roomId,
         agentId,
@@ -322,18 +346,22 @@ exports.postMove = async (req, res) => {
         lockdown: outcome.lockdown,
       },
       map: publicMap(map, updatedRun.revealed_room_ids),
-      options: computeOptions(map, updatedRun, squadResult.rows),
+      options: computeOptions(map, updatedRun, squad),
     });
   } catch (err) {
-    try {
-      await client.query('ROLLBACK');
-    } catch (rollbackErr) {
-      console.error('Rollback error during heist move:', rollbackErr);
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('Rollback error during heist move:', rollbackErr);
+      }
     }
 
     console.error('Error processing heist move:', err);
     return res.status(500).json({ error: 'Failed to process heist move.' });
   } finally {
-    client.release();
+    if (client) {
+      client.release();
+    }
   }
 };
