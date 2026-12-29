@@ -237,7 +237,8 @@
       return;
     }
 
-    currentChallenge.guesses.forEach(function (entry, index) {
+    for (let index = currentChallenge.guesses.length - 1; index >= 0; index--) {
+      const entry = currentChallenge.guesses[index];
       const li = document.createElement('li');
       li.className = 'flex items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#070B14] px-3 py-2';
 
@@ -276,7 +277,7 @@
       li.appendChild(left);
       li.appendChild(right);
       historyEl.appendChild(li);
-    });
+    }
   }
 
   function renderAll() {
