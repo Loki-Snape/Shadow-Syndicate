@@ -1296,6 +1296,7 @@
       renderHud();
       renderSquad();
       renderResultOverlay();
+      syncChallengeUi();
     }
   }
 
@@ -1416,6 +1417,7 @@
         if (state) {
           renderStartOverlay();
         }
+        syncChallengeUi();
       });
   }
 
