@@ -27,6 +27,8 @@
   let currentChallenge = null;
   let currentMeta = null;
   let isPending = false;
+  let optimisticPlayer = null;
+  let tileCells = [];
   let confirmingGiveUp = false;
   let finishedSummary = '';
   let callbacks = {
@@ -167,13 +169,101 @@
     }
   }
 
+  function tileClassName(cell, showPlayerHere, canClick) {
+    const classes = [
+      'relative flex aspect-square w-full flex-col items-center justify-center rounded border text-[11px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF]',
+    ];
+
+    if (cell.isDarkened) {
+      classes.push('border-slate-900 bg-[#050810] text-slate-700');
+    } else if (cell.isWall) {
+      classes.push('border-slate-600 bg-slate-800/90 text-slate-500');
+    } else if (showPlayerHere) {
+      classes.push('border-2 border-[#00F0FF] bg-[#00F0FF]/20 text-[#00F0FF]');
+      if (!optimisticPlayer && currentChallenge && currentChallenge.spottedThisTurn) {
+        classes.push('ring-2 ring-[#FF0055]');
+      }
+    } else if (cell.isExit) {
+      classes.push(
+        cell.isWatched && cell.isInSight
+          ? 'border-2 border-[#00FF66] bg-[#FF0055]/25 text-[#80FFB3]'
+          : 'border-2 border-[#00FF66] bg-[#00FF66]/20 text-[#80FFB3]'
+      );
+    } else if (cell.isWatched) {
+      classes.push('border-[#FF0055]/75 bg-[#FF0055]/25 text-[#FF99BB]');
+    } else {
+      classes.push('border-slate-700/90 bg-[#070B14] text-slate-300');
+    }
+
+    if (canClick) {
+      classes.push('cursor-pointer hover:border-[#00F0FF]');
+      if (!showPlayerHere && !cell.isExit && !cell.isWatched && !cell.isDarkened) {
+        classes.push('border-[#00F0FF]/45');
+      }
+    } else {
+      classes.push('cursor-default');
+    }
+
+    return classes.join(' ');
+  }
+
+  function createPlayerDot(faded) {
+    const dot = document.createElement('span');
+    dot.setAttribute('data-pg-player', '1');
+    dot.className = 'z-20 flex h-5 w-5 items-center justify-center rounded-full bg-[#00F0FF] font-display text-[10px] font-bold text-[#070B14]' + (faded ? ' opacity-50' : '');
+    dot.textContent = 'P';
+    dot.setAttribute('aria-hidden', 'true');
+    return dot;
+  }
+
+  function syncGridInPlace() {
+    if (!currentChallenge || tileCells.length === 0) return;
+
+    const serverPlayer = currentChallenge.player || { x: 0, y: 0 };
+    const displayPlayer = optimisticPlayer || serverPlayer;
+    const faded = Boolean(optimisticPlayer);
+    const interactive = canAct();
+
+    for (let i = 0; i < tileCells.length; i++) {
+      const cell = tileCells[i];
+      const showPlayerHere = cell.x === displayPlayer.x && cell.y === displayPlayer.y;
+      const moveAction = actionForDelta(cell.x - serverPlayer.x, cell.y - serverPlayer.y);
+      const canClick = interactive && !cell.isWall && moveAction !== null;
+
+      cell.btn.disabled = !canClick;
+      cell.btn.className = tileClassName(cell, showPlayerHere, canClick);
+
+      const existingDot = cell.btn.querySelector('[data-pg-player="1"]');
+      if (showPlayerHere) {
+        if (existingDot) {
+          existingDot.classList.toggle('opacity-50', faded);
+        } else {
+          cell.btn.appendChild(createPlayerDot(faded));
+        }
+        if (cell.exitLabel) {
+          cell.exitLabel.classList.add('hidden');
+        }
+      } else {
+        if (existingDot) {
+          cell.btn.removeChild(existingDot);
+        }
+        if (cell.exitLabel) {
+          cell.exitLabel.classList.remove('hidden');
+        }
+      }
+    }
+  }
+
   function renderGrid() {
     if (!gridEl || !currentChallenge) return;
     clearNode(gridEl);
+    tileCells = [];
 
     const width = Number(currentChallenge.width) || 0;
     const height = Number(currentChallenge.height) || 0;
-    const player = currentChallenge.player || { x: 0, y: 0 };
+    const serverPlayer = currentChallenge.player || { x: 0, y: 0 };
+    const displayPlayer = optimisticPlayer || serverPlayer;
+    const faded = Boolean(optimisticPlayer);
     const exit = currentChallenge.exit || { x: -1, y: -1 };
     const walls = new Set(
       (Array.isArray(currentChallenge.walls) ? currentChallenge.walls : []).map(function (w) {
@@ -209,58 +299,38 @@
       for (let x = 0; x < width; x++) {
         const key = coordKey(x, y);
         const isWall = walls.has(key);
-        const isPlayer = x === player.x && y === player.y;
+        const isRealPlayer = x === serverPlayer.x && y === serverPlayer.y;
+        const showPlayerHere = x === displayPlayer.x && y === displayPlayer.y;
         const isExit = x === exit.x && y === exit.y;
         const isWatched = watchedSet.has(key);
         const watcher = watcherByCoord.get(key) || null;
         const nextSteps = nextByCoord.get(key) || [];
-        const isInSight = !hasRadius || withinRadius(x, y, player.x, player.y, viewRadius);
+        const isInSight = !hasRadius || withinRadius(x, y, serverPlayer.x, serverPlayer.y, viewRadius);
         const isDarkened = hasRadius && !isInSight && !isExit;
 
-        const dx = x - player.x;
-        const dy = y - player.y;
+        const dx = x - serverPlayer.x;
+        const dy = y - serverPlayer.y;
         const moveAction = actionForDelta(dx, dy);
         const canClick = interactive && !isWall && moveAction !== null;
 
+        const cell = {
+          btn: null,
+          x: x,
+          y: y,
+          isWall: isWall,
+          isExit: isExit,
+          isWatched: isWatched,
+          isInSight: isInSight,
+          isDarkened: isDarkened,
+          exitLabel: null,
+        };
+
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.setAttribute('data-pg-tile', '1');
         btn.disabled = !canClick;
-
-        const classes = [
-          'relative flex aspect-square w-full flex-col items-center justify-center rounded border text-[11px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF]',
-        ];
-
-        if (isDarkened) {
-          classes.push('border-slate-900 bg-[#050810] text-slate-700');
-        } else if (isWall) {
-          classes.push('border-slate-600 bg-slate-800/90 text-slate-500');
-        } else if (isPlayer) {
-          classes.push('border-2 border-[#00F0FF] bg-[#00F0FF]/20 text-[#00F0FF]');
-          if (currentChallenge.spottedThisTurn) {
-            classes.push('ring-2 ring-[#FF0055]');
-          }
-        } else if (isExit) {
-          classes.push(
-            isWatched && isInSight
-              ? 'border-2 border-[#00FF66] bg-[#FF0055]/25 text-[#80FFB3]'
-              : 'border-2 border-[#00FF66] bg-[#00FF66]/20 text-[#80FFB3]'
-          );
-        } else if (isWatched) {
-          classes.push('border-[#FF0055]/75 bg-[#FF0055]/25 text-[#FF99BB]');
-        } else {
-          classes.push('border-slate-700/90 bg-[#070B14] text-slate-300');
-        }
-
-        if (canClick) {
-          classes.push('cursor-pointer hover:border-[#00F0FF]');
-          if (!isPlayer && !isExit && !isWatched && !isDarkened) {
-            classes.push('border-[#00F0FF]/45');
-          }
-        } else {
-          classes.push('cursor-default');
-        }
-
-        btn.className = classes.join(' ');
+        btn.className = tileClassName(cell, showPlayerHere, canClick);
+        cell.btn = btn;
 
         // Dashed ghost indicator for server-supplied next step
         if (!isDarkened && nextSteps.length > 0 && !isWall) {
@@ -288,17 +358,12 @@
           btn.appendChild(badge);
         }
 
-        if (isPlayer) {
-          const dot = document.createElement('span');
-          dot.className = 'z-20 flex h-5 w-5 items-center justify-center rounded-full bg-[#00F0FF] font-display text-[10px] font-bold text-[#070B14]';
-          dot.textContent = 'P';
-          dot.setAttribute('aria-hidden', 'true');
-          btn.appendChild(dot);
-        } else if (isExit && !watcher) {
+        if (isExit && !watcher) {
           const exitLabel = document.createElement('span');
-          exitLabel.className = 'z-10 font-display text-[10px] font-bold tracking-wide text-[#00FF66]';
+          exitLabel.className = 'z-10 font-display text-[10px] font-bold tracking-wide text-[#00FF66]' + (showPlayerHere ? ' hidden' : '');
           exitLabel.textContent = 'EXIT';
           exitLabel.setAttribute('aria-hidden', 'true');
+          cell.exitLabel = exitLabel;
           btn.appendChild(exitLabel);
         } else if (isExit && watcher) {
           const exitTag = document.createElement('span');
@@ -306,6 +371,10 @@
           exitTag.textContent = 'EX';
           exitTag.setAttribute('aria-hidden', 'true');
           btn.appendChild(exitTag);
+        }
+
+        if (showPlayerHere) {
+          btn.appendChild(createPlayerDot(faded));
         }
 
         // Descriptive aria-label
@@ -317,7 +386,7 @@
           labelParts.push('darkened');
         } else if (isWall) {
           labelParts.push('wall');
-        } else if (isPlayer) {
+        } else if (isRealPlayer) {
           labelParts.push('player');
         }
         if (!isDarkened && watcher) {
@@ -334,12 +403,13 @@
         }
         btn.setAttribute('aria-label', labelParts.join(', '));
 
-        if (canClick) {
+        if (!isWall && moveAction !== null) {
           btn.addEventListener('click', function () {
             triggerAction(moveAction);
           });
         }
 
+        tileCells.push(cell);
         gridEl.appendChild(btn);
       }
     }
@@ -441,6 +511,8 @@
     if (typeof callbacks.onAction === 'function') {
       showError('');
       confirmingGiveUp = false;
+      optimisticPlayer = { x: nx, y: ny };
+      syncGridInPlace();
       callbacks.onAction(action);
     }
   }
@@ -472,6 +544,11 @@
     } else if (event.key === 'ArrowRight' || event.key === 'd' || event.key === 'D') {
       action = 'right';
     } else if (event.key === ' ') {
+      const target = event.target;
+      const targetTag = target && target.tagName ? target.tagName.toUpperCase() : '';
+      if (targetTag === 'BUTTON' && (!target.dataset || target.dataset.pgTile !== '1')) {
+        return;
+      }
       action = 'wait';
     }
 
@@ -492,6 +569,7 @@
     currentChallenge = opts.challenge;
     currentMeta = opts.meta || currentMeta;
     finishedSummary = opts.summary || '';
+    optimisticPlayer = null;
     if (isNewChallenge) {
       confirmingGiveUp = false;
       showError('');
@@ -509,6 +587,7 @@
     }
     const prevId = currentChallenge ? currentChallenge.id : null;
     currentChallenge = opts.challenge;
+    optimisticPlayer = null;
     if (opts.meta) {
       currentMeta = opts.meta;
     }
@@ -526,13 +605,22 @@
 
   function setPending(pending) {
     isPending = Boolean(pending);
+    if (!isPending) {
+      optimisticPlayer = null;
+    }
     if (currentChallenge) {
-      renderGrid();
+      syncGridInPlace();
       renderControls();
     }
   }
 
   function setError(message) {
+    if (message) {
+      optimisticPlayer = null;
+      if (currentChallenge) {
+        syncGridInPlace();
+      }
+    }
     showError(message);
   }
 
@@ -540,6 +628,8 @@
     currentChallenge = null;
     currentMeta = null;
     isPending = false;
+    optimisticPlayer = null;
+    tileCells = [];
     confirmingGiveUp = false;
     finishedSummary = '';
     showError('');
