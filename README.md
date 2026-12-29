@@ -126,7 +126,7 @@ Entering an uncleared **Data Relay**, **Server Farm**, or **OmniData Vault** ope
   - While a challenge is `OPEN`, the player cannot move or extract (both return HTTP `409`). Only one `OPEN` challenge is allowed per run (`idx_heist_challenges_one_open_per_run`).
   - Refreshing the page resumes the open challenge via `GET /heist/state`.
   - The `secret` stays on the server and is never returned in API responses (`toPublicChallenge` / `publicView`).
-  - An invalid guess (wrong length, symbol outside the room's pool, repeated symbol, or closed challenge) returns HTTP `400` and does not use an attempt.
+  - An invalid guess (wrong length, symbol outside the room's pool, or repeated symbol) returns HTTP `400` and does not use an attempt. A challenge that is not `OPEN` returns HTTP `404`.
 
 #### Challenge API (`routes/heistRoutes.js`, `controllers/heistController.js`)
 All heist endpoints require login (`requireAuth`). All `POST` endpoints also require a valid CSRF token (`_csrf` in the request body).
