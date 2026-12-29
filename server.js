@@ -49,6 +49,7 @@ app.use(
     store: new PgSession({
       pool: db.pool,
       tableName: 'session',
+      disableTouch: true,
     }),
     secret: process.env.SESSION_SECRET,
     resave: false,

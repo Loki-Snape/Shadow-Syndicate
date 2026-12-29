@@ -159,8 +159,7 @@ exports.postStart = async (req, res) => {
   let discardClient = false;
   try {
     client = await db.pool.connect();
-    await client.query('BEGIN');
-    await client.query("SET LOCAL lock_timeout = '5s'");
+    await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
 
     const agentUpdate = await client.query(
       `UPDATE agents
@@ -258,8 +257,7 @@ exports.postMove = async (req, res) => {
   let discardClient = false;
   try {
     client = await db.pool.connect();
-    await client.query('BEGIN');
-    await client.query("SET LOCAL lock_timeout = '5s'");
+    await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
 
     const runResult = await client.query(
       `SELECT id, user_id, map_id, status, alarm, current_room_id,
@@ -332,61 +330,42 @@ exports.postMove = async (req, res) => {
       }
     }
 
-    const updateRunResult = endResult
-      ? await client.query(
-          `UPDATE heist_runs
-           SET alarm = $1,
-               current_room_id = $2,
-               cleared_room_ids = $3::text[],
-               revealed_room_ids = $4::text[],
-               loot = $5,
-               status = $6,
-               ended_at = NOW()
-           WHERE id = $7
-           RETURNING id, user_id, map_id, status, alarm, current_room_id,
-                     cleared_room_ids, revealed_room_ids, loot, started_at, ended_at`,
-          [
-            outcome.alarm,
-            outcome.current_room_id,
-            outcome.cleared_room_ids,
-            outcome.revealed_room_ids,
-            endResult.loot,
-            endResult.status,
-            run.id,
-          ]
-        )
-      : await client.query(
-          `UPDATE heist_runs
-           SET alarm = $1,
-               current_room_id = $2,
-               cleared_room_ids = $3::text[],
-               revealed_room_ids = $4::text[],
-               loot = $5
-           WHERE id = $6
-           RETURNING id, user_id, map_id, status, alarm, current_room_id,
-                     cleared_room_ids, revealed_room_ids, loot, started_at, ended_at`,
-          [
-            outcome.alarm,
-            outcome.current_room_id,
-            outcome.cleared_room_ids,
-            outcome.revealed_room_ids,
-            outcome.loot,
-            run.id,
-          ]
-        );
-
-    const updatedRun = formatRun(updateRunResult.rows[0]);
-
-    if (outcome.injured) {
-      await client.query(
-        `UPDATE heist_agents
-         SET injured = TRUE
-         WHERE run_id = $1 AND agent_id = $2`,
-        [run.id, agentId]
-      );
-    }
-
+    let updatedRun;
     if (endResult) {
+      const updateRunResult = await client.query(
+        `UPDATE heist_runs
+         SET alarm = $1,
+             current_room_id = $2,
+             cleared_room_ids = $3::text[],
+             revealed_room_ids = $4::text[],
+             loot = $5,
+             status = $6,
+             ended_at = NOW()
+         WHERE id = $7
+         RETURNING id, user_id, map_id, status, alarm, current_room_id,
+                   cleared_room_ids, revealed_room_ids, loot, started_at, ended_at`,
+        [
+          outcome.alarm,
+          outcome.current_room_id,
+          outcome.cleared_room_ids,
+          outcome.revealed_room_ids,
+          endResult.loot,
+          endResult.status,
+          run.id,
+        ]
+      );
+
+      updatedRun = formatRun(updateRunResult.rows[0]);
+
+      if (outcome.injured) {
+        await client.query(
+          `UPDATE heist_agents
+           SET injured = TRUE
+           WHERE run_id = $1 AND agent_id = $2`,
+          [run.id, agentId]
+        );
+      }
+
       await client.query(
         `UPDATE heist_agents
          SET captured = TRUE
@@ -411,13 +390,56 @@ exports.postMove = async (req, res) => {
           [userId, endResult.releasedAgentIds]
         );
       }
-    }
 
-    await client.query(
-      `INSERT INTO heist_moves (run_id, agent_id, room_id, odds, success, alarm_after)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [run.id, agentId, roomId, outcome.odds, outcome.success, outcome.alarm]
-    );
+      await client.query(
+        `INSERT INTO heist_moves (run_id, agent_id, room_id, odds, success, alarm_after)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [run.id, agentId, roomId, outcome.odds, outcome.success, outcome.alarm]
+      );
+    } else {
+      const updateRunResult = await client.query(
+        `WITH updated_run AS (
+           UPDATE heist_runs
+           SET alarm = $1::int,
+               current_room_id = $2::text,
+               cleared_room_ids = $3::text[],
+               revealed_room_ids = $4::text[],
+               loot = $5::bigint
+           WHERE id = $6::int
+           RETURNING id, user_id, map_id, status, alarm, current_room_id,
+                     cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
+         ),
+         updated_agent AS (
+           UPDATE heist_agents
+           SET injured = TRUE
+           WHERE run_id = $6::int
+             AND agent_id = $7::int
+             AND $8::boolean IS TRUE
+         ),
+         inserted_move AS (
+           INSERT INTO heist_moves (run_id, agent_id, room_id, odds, success, alarm_after)
+           VALUES ($6::int, $7::int, $9::text, $10::int, $11::boolean, $1::int)
+         )
+         SELECT id, user_id, map_id, status, alarm, current_room_id,
+                cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
+         FROM updated_run`,
+        [
+          outcome.alarm,
+          outcome.current_room_id,
+          outcome.cleared_room_ids,
+          outcome.revealed_room_ids,
+          outcome.loot,
+          run.id,
+          agentId,
+          Boolean(outcome.injured),
+          roomId,
+          outcome.odds,
+          outcome.success,
+        ]
+      );
+
+      updatedRun = formatRun(updateRunResult.rows[0]);
+    }
 
     await client.query('COMMIT');
 
@@ -501,8 +523,7 @@ exports.postExtract = async (req, res) => {
 
   try {
     client = await db.pool.connect();
-    await client.query('BEGIN');
-    await client.query("SET LOCAL lock_timeout = '5s'");
+    await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
 
     const runResult = await client.query(
       `SELECT id, user_id, map_id, status, alarm, current_room_id,
