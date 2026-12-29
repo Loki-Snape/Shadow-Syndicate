@@ -1,13 +1,21 @@
-const { ROOM_SETTINGS, publicView } = require('./minigames/codebreaker');
+const {
+  ROOM_SETTINGS: CODE_ROOMS,
+  publicView: codePublicView,
+} = require('./minigames/codebreaker');
+const {
+  ROOM_SETTINGS: GRID_ROOMS,
+  publicView: gridPublicView,
+} = require('./minigames/patrolgrid');
 
 function gameTypeForRoom(room) {
-  if (
-    room &&
-    room.type === 'hack' &&
-    typeof room.id === 'string' &&
-    Object.prototype.hasOwnProperty.call(ROOM_SETTINGS, room.id)
-  ) {
+  if (!room || typeof room.id !== 'string') {
+    return null;
+  }
+  if (room.type === 'hack' && Object.prototype.hasOwnProperty.call(CODE_ROOMS, room.id)) {
     return 'CODE';
+  }
+  if (room.type === 'stealth' && Object.prototype.hasOwnProperty.call(GRID_ROOMS, room.id)) {
+    return 'GRID';
   }
   return null;
 }
@@ -17,11 +25,20 @@ function rngForResult(won) {
 }
 
 function toPublicChallenge(row) {
+  let view;
+  if (row.type === 'CODE') {
+    view = codePublicView(row.state);
+  } else if (row.type === 'GRID') {
+    view = gridPublicView(row.state);
+  } else {
+    throw new Error(`Unknown challenge type: ${row.type}`);
+  }
+
   return {
     id: row.id,
     type: row.type,
     agentId: row.agent_id,
-    ...publicView(row.state),
+    ...view,
     roomId: row.room_id,
   };
 }

@@ -4,6 +4,7 @@ const { getMap, neighbors, publicMap } = require('../game/maps');
 const { resolveHeistMove, resolveHeistEnd } = require('../game/heist');
 const { heistRewards } = require('../game/economy');
 const { createCodeBreaker, applyGuess } = require('../game/minigames/codebreaker');
+const { createPatrolGrid, applyAction } = require('../game/minigames/patrolgrid');
 const {
   gameTypeForRoom,
   rngForResult,
@@ -62,6 +63,7 @@ function computeOptions(map, run, squad) {
     return {
       roomId,
       cleared,
+      game: cleared ? null : gameTypeForRoom(room),
       odds,
     };
   });
@@ -607,13 +609,21 @@ exports.postMove = async (req, res) => {
     const targetRoom = map.rooms.find((room) => room.id === roomId);
     const challengeType = !isCleared ? gameTypeForRoom(targetRoom) : null;
 
-    if (challengeType === 'CODE') {
-      const { secret, state } = createCodeBreaker({
-        roomId: targetRoom.id,
-        stat: resolveStats(agent).hack,
-        difficulty: targetRoom.difficulty,
-        alarm: run.alarm,
-      });
+    if (challengeType === 'CODE' || challengeType === 'GRID') {
+      const { secret, state } =
+        challengeType === 'CODE'
+          ? createCodeBreaker({
+              roomId: targetRoom.id,
+              stat: resolveStats(agent).hack,
+              difficulty: targetRoom.difficulty,
+              alarm: run.alarm,
+            })
+          : createPatrolGrid({
+              roomId: targetRoom.id,
+              stat: resolveStats(agent).stealth,
+              difficulty: targetRoom.difficulty,
+              alarm: run.alarm,
+            });
 
       const insertResult = await client.query(
         `INSERT INTO heist_challenges (run_id, agent_id, room_id, type, secret, state, status)
@@ -904,6 +914,11 @@ exports.postChallengeGuess = async (req, res) => {
     }
 
     const challengeRow = challengeResult.rows[0];
+    if (challengeRow.type !== 'CODE') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This challenge does not accept code guesses.' });
+    }
+
     const guessResult = applyGuess({
       secret: challengeRow.secret,
       state: challengeRow.state,
@@ -970,6 +985,127 @@ exports.postChallengeGuess = async (req, res) => {
       client = null;
     }
     console.log(`[Heist] challenge guess finished in ${Date.now() - startTime}ms`);
+  }
+};
+
+exports.postChallengeAction = async (req, res) => {
+  const userId = req.session.userId;
+  const challengeId = parsePositiveInt(req.body && req.body.challengeId);
+  const action = req.body && req.body.action;
+
+  if (challengeId === null) {
+    return res.status(400).json({ error: 'A valid challenge ID is required.' });
+  }
+
+  const startTime = Date.now();
+  let client;
+  let discardClient = false;
+
+  try {
+    client = await db.pool.connect();
+    await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
+
+    const runResult = await client.query(
+      `SELECT id, user_id, map_id, status, alarm, current_room_id,
+              cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
+       FROM heist_runs
+       WHERE user_id = $1 AND status = 'ACTIVE'
+       FOR UPDATE`,
+      [userId]
+    );
+
+    if (runResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'No active heist found.' });
+    }
+
+    const run = formatRun(runResult.rows[0]);
+
+    const challengeResult = await client.query(
+      `SELECT id, run_id, agent_id, room_id, type, secret, state, status, created_at, ended_at
+       FROM heist_challenges
+       WHERE id = $1 AND run_id = $2 AND status = 'OPEN'
+       FOR UPDATE`,
+      [challengeId, run.id]
+    );
+
+    if (challengeResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Open challenge not found.' });
+    }
+
+    const challengeRow = challengeResult.rows[0];
+    if (challengeRow.type !== 'GRID') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This challenge does not accept patrol grid actions.' });
+    }
+
+    const actionResult = applyAction({
+      secret: challengeRow.secret,
+      state: challengeRow.state,
+      action,
+    });
+
+    if (actionResult.error) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: actionResult.error });
+    }
+
+    if (actionResult.state.status === 'OPEN') {
+      const updateResult = await client.query(
+        `UPDATE heist_challenges
+         SET state = $1::jsonb
+         WHERE id = $2
+         RETURNING id, run_id, agent_id, room_id, type, state, status, created_at, ended_at`,
+        [JSON.stringify(actionResult.state), challengeRow.id]
+      );
+
+      await client.query('COMMIT');
+
+      return res.json({
+        challenge: toPublicChallenge(updateResult.rows[0]),
+      });
+    }
+
+    const finished = await finishChallengeAndMove({
+      client,
+      userId,
+      run,
+      challengeRow,
+      nextState: actionResult.state,
+      finalStatus: actionResult.state.status,
+    });
+
+    if (finished.error) {
+      await client.query('ROLLBACK');
+      return res.status(finished.statusCode).json({ error: finished.error });
+    }
+
+    await client.query('COMMIT');
+
+    return res.json(finished.responseBody);
+  } catch (err) {
+    discardClient = true;
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('Rollback error during challenge action:', rollbackErr);
+      }
+    }
+
+    if (err && err.code === '55P03') {
+      return res.status(409).json({ error: 'Heist is busy, try again.' });
+    }
+
+    console.error('Error processing challenge action:', err);
+    return res.status(500).json({ error: 'Failed to process challenge action.' });
+  } finally {
+    if (client) {
+      client.release(discardClient);
+      client = null;
+    }
+    console.log(`[Heist] challenge action finished in ${Date.now() - startTime}ms`);
   }
 };
 
