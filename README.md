@@ -68,12 +68,13 @@ Turn-based facility infiltration replaces the retired timed raids feature (`GET 
 
 - **Hidden rooms:** `publicMap` removes unrevealed hidden rooms and any edges touching them, and strips the `hidden` property before sending the map to the browser. Clearing an adjacent room (Server Farm for Black Box) adds the hidden room to `revealed_room_ids` so it becomes visible and reachable.
 - **Success odds (`game/rules.js`):**
+  - Applies to uncleared rooms resolved by a dice roll (all rooms except the three Code Breaker hack rooms below)
   - `50 + 3 * (stat - (difficulty + difficultyBonus))`, clamped to **10%–95%**
   - Uses the acting agent's stat matching the room type (`hack`, `stealth`, or `combat`) and the alarm value **before** the move
-  - Odds are calculated on the server and returned in `options`
+  - Odds are calculated on the server and returned in `options` (`options` is `[]` while a challenge is open)
   - Revisiting an already cleared room skips the roll (`100%` odds, no extra loot) and adds **+5** alarm (capped at `100`)
 - **Alarm rules (`game/rules.js`):**
-  - Every move into an uncleared room adds **+5** alarm on success or **+25** alarm on failure (`+5` plus `+20`), capped at **100**
+  - Every move into an uncleared room (dice roll or completed Code Breaker challenge) adds **+5** alarm on success or **+25** alarm on failure (`+5` plus `+20`), capped at **100**
   - Alarm stages and difficulty bonuses (not cumulative):
 
 | Alarm | Stage | Difficulty Bonus |
@@ -84,6 +85,7 @@ Turn-based facility infiltration replaces the retired timed raids feature (`GET 
 | 100 | `lockdown` | Moves disabled |
 
 - **Move outcomes (`game/heist.js`, `POST /heist/move`):**
+  - Entering an uncleared **Data Relay**, **Server Farm**, or **OmniData Vault** starts a Code Breaker challenge instead of rolling immediately (see below)
   - **Success:** squad moves into the target room, adds it to `cleared_room_ids`, adds its loot to the run total, and reveals any hidden neighbors
   - **Failure:** squad remains in the current room; only alarm increases and no loot is gained
 - **Injury (`game/rules.js`, `controllers/heistController.js`):**
@@ -94,12 +96,56 @@ Turn-based facility infiltration replaces the retired timed raids feature (`GET 
   - In the same transaction: run status is set to `LOCKDOWN`, loot is reset to `0`, `ended_at` is set, the acting agent is marked captured (`heist_agents.captured = TRUE` and `agents.status = 'CAPTURED'`), and all other non-captured squad members return from `ON_HEIST` to `IDLE`
   - No credits or reputation are awarded; the response returns `lootLost`
 - **Extraction & rewards (`POST /heist/extract`, `game/heist.js`, `game/economy.js`):**
-  - Allowed only while the run is `ACTIVE` and `current_room_id` is in `cleared_room_ids`
+  - Allowed only while the run is `ACTIVE`, no challenge is `OPEN` (returns `409` otherwise), and `current_room_id` is in `cleared_room_ids`
   - Sets run status to `EXTRACTED`, keeps loot, sets `ended_at`, and returns non-captured squad members from `ON_HEIST` to `IDLE`
   - Rewards (`heistRewards`): `credits = loot` and `reputation = Math.floor(loot / 100)`
   - When `loot > 0`, adds credits and reputation to the user and inserts a `transactions` row of type `HEIST_REWARD` in the same transaction
-- **Move log:** each move is recorded in `heist_moves` with `agent_id`, `room_id`, `odds`, `success`, and `alarm_after`
-- **UI (`views/heist.ejs`, `public/js/heist.js`):** full-window SVG facility map with reachable room odds, alarm bar (markers at 40 and 75), squad selector, event log, Extract button, and start/result overlays
+- **Move log:** each completed move is recorded in `heist_moves` with `agent_id`, `room_id`, `odds`, `success`, and `alarm_after`
+- **UI (`views/heist.ejs`, `public/js/heist.js`, `views/partials/relay-scene.ejs`, `public/js/codebreaker.js`):** full-window SVG facility map with reachable room odds, alarm bar (markers at 40 and 75), squad selector, event log, Extract button, start/result overlays, and the Code Breaker overlay
+
+#### Code Breaker (`game/minigames/codebreaker.js`, `game/challenges.js`)
+Entering an uncleared **Data Relay**, **Server Farm**, or **OmniData Vault** opens a Code Breaker challenge (`type: 'CODE'`) instead of a dice roll.
+
+| Room | Room ID | Code Length | Symbols | Base Attempts |
+|------|---------|-------------|---------|---------------|
+| **Data Relay** | `relay` | 4 | 6 (`A`–`F`) | 7 |
+| **Server Farm** | `servers` | 4 | 7 (`A`–`G`) | 7 |
+| **OmniData Vault** | `vault` | 5 | 7 (`A`–`G`) | 8 |
+
+- **Symbols & scoring:** symbols never repeat in the secret or in a valid guess. After each guess the player sees:
+  - **`locked`** — right symbol in the right slot
+  - **`loose`** — right symbol in the wrong slot
+- **Attempts & reveal:**
+  - `margin = stat - (difficulty + difficultyBonus(alarm))`, using the acting agent's `hack` stat (`resolveStats(agent).hack`), the room's `difficulty`, and the current alarm difficulty bonus (`+0` for 0–39, `+2` for 40–74, `+5` for 75–99)
+  - `maxAttempts = baseAttempts + Math.floor(margin / 3)`, clamped to **4–10**
+  - If `margin >= 5`, one random slot is revealed (`revealed: { position, symbol }`, where `position` is 0-based); otherwise `revealed` is `null`
+- **Outcomes:**
+  - **Win (`WON`):** counts as a successful move (moves into the room, clears it, adds loot, reveals hidden neighbors, adds `+5` alarm)
+  - **Loss (`LOST`) or give up:** counts as a failed move (stays in the current room, adds `+25` alarm capped at `100`, with the same injury and lockdown rules)
+- **Rules & safety:**
+  - While a challenge is `OPEN`, the player cannot move or extract (both return HTTP `409`). Only one `OPEN` challenge is allowed per run (`idx_heist_challenges_one_open_per_run`).
+  - Refreshing the page resumes the open challenge via `GET /heist/state`.
+  - The `secret` stays on the server and is never returned in API responses (`toPublicChallenge` / `publicView`).
+  - An invalid guess (wrong length, symbol outside the room's pool, repeated symbol, or closed challenge) returns HTTP `400` and does not use an attempt.
+
+#### Challenge API (`routes/heistRoutes.js`, `controllers/heistController.js`)
+All heist endpoints require login (`requireAuth`). All `POST` endpoints also require a valid CSRF token (`_csrf` in the request body).
+
+- **`GET /heist/state`**
+  - Returns `{ run, map, squad, idleAgents, options, challenge }`.
+  - `challenge` is `null` when no challenge is open, or `{ id, type, agentId, roomId, symbols, length, maxAttempts, revealed, guesses, status, attemptsLeft }` when one is `OPEN`.
+  - While a challenge is `OPEN`, `options` is `[]`.
+- **`POST /heist/move`** — body: `{ _csrf, agentId, roomId }`
+  - On an uncleared `relay`, `servers`, or `vault` room, creates a `CODE` challenge without modifying the run and returns HTTP `201` with `{ run, squad, map, options: [], challenge }`.
+  - If a challenge is already `OPEN` (or on a `23505` conflict), returns HTTP `409` `{ error: "Finish the current challenge first." }`.
+  - Other rooms behave as normal moves (returning `{ run, squad, move, map, options }`, plus `result` on lockdown).
+- **`POST /heist/challenge/guess`** — body: `{ _csrf, challengeId, guess }` (`guess` is an array of unique allowed symbols matching `length`)
+  - Locks the user's active run and open challenge (`FOR UPDATE`). Returns `400` on invalid input or guess (without consuming an attempt), `404` if no active run or matching open challenge exists, and `409` on lock timeout (`55P03`).
+  - While the challenge stays `OPEN`, returns `{ challenge }`.
+  - When the guess finishes the challenge (`WON` or `LOST`), closes it with `ended_at`, applies the move outcome in the same transaction, and returns the normal move body plus `challenge` (`{ run, squad, move, map, options, challenge }`, plus `result` on lockdown).
+- **`POST /heist/challenge/abandon`** — body: `{ _csrf, challengeId }`
+  - Uses the same locking and `400`/`404`/`409` responses.
+  - Marks the challenge `LOST` with `ended_at`, applies a failed move in the same transaction, and returns the normal move body plus `challenge` (and `result` on lockdown).
 
 ### Black Market (`/market`)
 Transacted atomically with row locks (`FOR UPDATE`) on item stock, user credits, and inventory.
@@ -163,9 +209,11 @@ Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
    psql "$DATABASE_URL" -f migrations/005_market_catalog.sql
    psql "$DATABASE_URL" -f migrations/006_heist_tables.sql
    psql "$DATABASE_URL" -f migrations/007_retire_raids.sql
+   psql "$DATABASE_URL" -f migrations/008_heist_challenges.sql
    ```
-   - `001`–`006` are safe to re-run.
+   - `001`–`006` and `008` are safe to re-run.
    - **`007_retire_raids.sql`** marks any `IN_PROGRESS` rows in `raid_logs` as `FAILED` (with `completed_at = NOW()`) and sets `ON_RAID` agents back to `IDLE`, keeping all tables. **Run `007` only after the new code is deployed.**
+   - **`008_heist_challenges.sql`** only adds the `heist_challenges` table (and its indexes), is safe to re-run, and **must run before deploying code that uses it**.
 
 4. **Run the unit tests:**
    ```bash
@@ -188,7 +236,7 @@ Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
 
 ## Deploying to Render
 
-1. Run migrations `001` through `006` (in order) against your production PostgreSQL database (for example, Neon).
+1. Run migrations `001` through `006`, plus `008_heist_challenges.sql` (in order), against your production PostgreSQL database (for example, Neon). `008_heist_challenges.sql` only adds the `heist_challenges` table, is safe to re-run, and must run before deploying code that uses it.
 2. Create a **Web Service** on Render pointing to this repository, **in the same region as your database** to keep database round trips low.
 3. Configure the service:
    - **Build Command:** `npm install && npm run build:css`
