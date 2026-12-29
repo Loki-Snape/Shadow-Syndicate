@@ -3,6 +3,12 @@ const { resolveStats, calculateOdds } = require('../game/rules');
 const { getMap, neighbors, publicMap } = require('../game/maps');
 const { resolveHeistMove, resolveHeistEnd } = require('../game/heist');
 const { heistRewards } = require('../game/economy');
+const { createCodeBreaker, applyGuess } = require('../game/minigames/codebreaker');
+const {
+  gameTypeForRoom,
+  rngForResult,
+  toPublicChallenge,
+} = require('../game/challenges');
 
 function parsePositiveInt(value) {
   if (typeof value === 'number') {
@@ -91,6 +97,7 @@ exports.getState = async (req, res) => {
         squad: [],
         idleAgents: idleAgentsResult.rows.map(withResolvedStats),
         options: [],
+        challenge: null,
       });
     }
 
@@ -111,14 +118,26 @@ exports.getState = async (req, res) => {
       [run.id]
     );
 
+    const challengeResult = await db.query(
+      `SELECT id, run_id, agent_id, room_id, type, state, status, created_at, ended_at
+       FROM heist_challenges
+       WHERE run_id = $1 AND status = 'OPEN'`,
+      [run.id]
+    );
+
     const squad = squadResult.rows.map(withResolvedStats);
+    const challenge =
+      challengeResult.rows.length > 0
+        ? toPublicChallenge(challengeResult.rows[0])
+        : null;
 
     return res.json({
       run,
       map: publicMap(map, run.revealed_room_ids),
       squad,
       idleAgents: idleAgentsResult.rows.map(withResolvedStats),
-      options: computeOptions(map, run, squad),
+      options: challenge ? [] : computeOptions(map, run, squad),
+      challenge,
     });
   } catch (err) {
     console.error('Error loading heist state:', err);
@@ -239,6 +258,264 @@ exports.postStart = async (req, res) => {
   }
 };
 
+async function persistMoveOutcome({
+  client,
+  userId,
+  run,
+  map,
+  squadRows,
+  agentId,
+  roomId,
+  outcome,
+}) {
+  let endResult = null;
+  if (outcome.lockdown) {
+    endResult = resolveHeistEnd({
+      outcome: 'LOCKDOWN',
+      run: { ...run, loot: outcome.loot },
+      squad: squadRows,
+      actingAgentId: agentId,
+    });
+
+    if (endResult.error) {
+      return { error: endResult.error };
+    }
+  }
+
+  let updatedRun;
+  if (endResult) {
+    const updateRunResult = await client.query(
+      `UPDATE heist_runs
+       SET alarm = $1,
+           current_room_id = $2,
+           cleared_room_ids = $3::text[],
+           revealed_room_ids = $4::text[],
+           loot = $5,
+           status = $6,
+           ended_at = NOW()
+       WHERE id = $7
+       RETURNING id, user_id, map_id, status, alarm, current_room_id,
+                 cleared_room_ids, revealed_room_ids, loot, started_at, ended_at`,
+      [
+        outcome.alarm,
+        outcome.current_room_id,
+        outcome.cleared_room_ids,
+        outcome.revealed_room_ids,
+        endResult.loot,
+        endResult.status,
+        run.id,
+      ]
+    );
+
+    updatedRun = formatRun(updateRunResult.rows[0]);
+
+    if (outcome.injured) {
+      await client.query(
+        `UPDATE heist_agents
+         SET injured = TRUE
+         WHERE run_id = $1 AND agent_id = $2`,
+        [run.id, agentId]
+      );
+    }
+
+    await client.query(
+      `UPDATE heist_agents
+       SET captured = TRUE
+       WHERE run_id = $1 AND agent_id = $2`,
+      [run.id, endResult.capturedAgentId]
+    );
+
+    await client.query(
+      `UPDATE agents
+       SET status = 'CAPTURED'
+       WHERE id = $1 AND user_id = $2`,
+      [endResult.capturedAgentId, userId]
+    );
+
+    if (endResult.releasedAgentIds.length > 0) {
+      await client.query(
+        `UPDATE agents
+         SET status = 'IDLE'
+         WHERE user_id = $1
+           AND id = ANY($2::int[])
+           AND status = 'ON_HEIST'`,
+        [userId, endResult.releasedAgentIds]
+      );
+    }
+
+    await client.query(
+      `INSERT INTO heist_moves (run_id, agent_id, room_id, odds, success, alarm_after)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [run.id, agentId, roomId, outcome.odds, outcome.success, outcome.alarm]
+    );
+  } else {
+    const updateRunResult = await client.query(
+      `WITH updated_run AS (
+         UPDATE heist_runs
+         SET alarm = $1::int,
+             current_room_id = $2::text,
+             cleared_room_ids = $3::text[],
+             revealed_room_ids = $4::text[],
+             loot = $5::bigint
+         WHERE id = $6::int
+         RETURNING id, user_id, map_id, status, alarm, current_room_id,
+                   cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
+       ),
+       updated_agent AS (
+         UPDATE heist_agents
+         SET injured = TRUE
+         WHERE run_id = $6::int
+           AND agent_id = $7::int
+           AND $8::boolean IS TRUE
+       ),
+       inserted_move AS (
+         INSERT INTO heist_moves (run_id, agent_id, room_id, odds, success, alarm_after)
+         VALUES ($6::int, $7::int, $9::text, $10::int, $11::boolean, $1::int)
+       )
+       SELECT id, user_id, map_id, status, alarm, current_room_id,
+              cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
+       FROM updated_run`,
+      [
+        outcome.alarm,
+        outcome.current_room_id,
+        outcome.cleared_room_ids,
+        outcome.revealed_room_ids,
+        outcome.loot,
+        run.id,
+        agentId,
+        Boolean(outcome.injured),
+        roomId,
+        outcome.odds,
+        outcome.success,
+      ]
+    );
+
+    updatedRun = formatRun(updateRunResult.rows[0]);
+  }
+
+  const squad = squadRows.map((row) => {
+    const updated = { ...row };
+    if (outcome.injured && row.id === agentId) {
+      updated.injured = true;
+    }
+    if (endResult) {
+      if (endResult.capturedAgentId === row.id) {
+        updated.captured = true;
+        updated.status = 'CAPTURED';
+      } else if (endResult.releasedAgentIds.includes(row.id) && row.status === 'ON_HEIST') {
+        updated.status = 'IDLE';
+      }
+    }
+    return withResolvedStats(updated);
+  });
+
+  const responseBody = {
+    run: updatedRun,
+    squad,
+    move: {
+      roomId,
+      agentId,
+      odds: outcome.odds,
+      success: outcome.success,
+      alarm: outcome.alarm,
+      stage: outcome.stage,
+      injured: outcome.injured,
+      lockdown: outcome.lockdown,
+    },
+    map: publicMap(map, updatedRun.revealed_room_ids),
+    options: endResult ? [] : computeOptions(map, updatedRun, squad),
+  };
+
+  if (endResult) {
+    const capturedAgent = squad.find((a) => a.id === endResult.capturedAgentId);
+    responseBody.result = {
+      status: endResult.status,
+      loot: endResult.loot,
+      lootLost: endResult.lootLost,
+      reputationGained: 0,
+      capturedAgentId: endResult.capturedAgentId,
+      capturedAgentName: capturedAgent ? capturedAgent.name : null,
+      releasedAgentIds: endResult.releasedAgentIds,
+    };
+  }
+
+  return { responseBody };
+}
+
+async function finishChallengeAndMove({
+  client,
+  userId,
+  run,
+  challengeRow,
+  nextState,
+  finalStatus,
+}) {
+  const map = getMap(run.map_id);
+  if (!map) {
+    return { statusCode: 404, error: 'Heist map not found.' };
+  }
+
+  const squadResult = await client.query(
+    `SELECT a.id, a.name, a.class, a.hack_stat, a.stealth_stat, a.combat_stat,
+            a.level, a.health, a.max_health, a.status,
+            ha.injured, ha.captured
+     FROM heist_agents ha
+     JOIN agents a ON ha.agent_id = a.id
+     WHERE ha.run_id = $1
+     ORDER BY a.id ASC`,
+    [run.id]
+  );
+
+  const agent = squadResult.rows.find((row) => row.id === challengeRow.agent_id);
+  if (!agent) {
+    return { statusCode: 400, error: 'Challenge agent is not part of this heist.' };
+  }
+
+  const updateChallengeResult = await client.query(
+    `UPDATE heist_challenges
+     SET state = $1::jsonb,
+         status = $2,
+         ended_at = NOW()
+     WHERE id = $3
+     RETURNING id, run_id, agent_id, room_id, type, state, status, created_at, ended_at`,
+    [JSON.stringify(nextState), finalStatus, challengeRow.id]
+  );
+
+  const outcome = resolveHeistMove({
+    map,
+    run,
+    agent,
+    roomId: challengeRow.room_id,
+    rng: rngForResult(finalStatus === 'WON'),
+  });
+
+  if (outcome.error) {
+    return { statusCode: 400, error: outcome.error };
+  }
+
+  const persisted = await persistMoveOutcome({
+    client,
+    userId,
+    run,
+    map,
+    squadRows: squadResult.rows,
+    agentId: challengeRow.agent_id,
+    roomId: challengeRow.room_id,
+    outcome,
+  });
+
+  if (persisted.error) {
+    return { statusCode: 400, error: persisted.error };
+  }
+
+  return {
+    responseBody: {
+      ...persisted.responseBody,
+      challenge: toPublicChallenge(updateChallengeResult.rows[0]),
+    },
+  };
+}
+
 exports.postMove = async (req, res) => {
   const userId = req.session.userId;
   const agentId = parsePositiveInt(req.body && req.body.agentId);
@@ -302,6 +579,67 @@ exports.postMove = async (req, res) => {
       return res.status(409).json({ error: 'Selected agent has been captured.' });
     }
 
+    if (run.alarm >= 100) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Heist is in lockdown.' });
+    }
+
+    const visibleMap = publicMap(map, run.revealed_room_ids);
+    const visibleNeighbors = neighbors(visibleMap, run.current_room_id);
+    if (!visibleNeighbors.includes(roomId)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'That room is not reachable from your current position.' });
+    }
+
+    const openChallengeResult = await client.query(
+      `SELECT id
+       FROM heist_challenges
+       WHERE run_id = $1 AND status = 'OPEN'`,
+      [run.id]
+    );
+
+    if (openChallengeResult.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Finish the current challenge first.' });
+    }
+
+    const isCleared = run.cleared_room_ids.includes(roomId);
+    const targetRoom = map.rooms.find((room) => room.id === roomId);
+    const challengeType = !isCleared ? gameTypeForRoom(targetRoom) : null;
+
+    if (challengeType === 'CODE') {
+      const { secret, state } = createCodeBreaker({
+        roomId: targetRoom.id,
+        stat: resolveStats(agent).hack,
+        difficulty: targetRoom.difficulty,
+        alarm: run.alarm,
+      });
+
+      const insertResult = await client.query(
+        `INSERT INTO heist_challenges (run_id, agent_id, room_id, type, secret, state, status)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, 'OPEN')
+         RETURNING id, run_id, agent_id, room_id, type, state, status, created_at, ended_at`,
+        [
+          run.id,
+          agentId,
+          targetRoom.id,
+          challengeType,
+          JSON.stringify(secret),
+          JSON.stringify(state),
+        ]
+      );
+
+      await client.query('COMMIT');
+
+      return res.status(201).json({
+        run,
+        squad: squadResult.rows.map(withResolvedStats),
+        map: publicMap(map, run.revealed_room_ids),
+        options: [],
+        challenge: toPublicChallenge(insertResult.rows[0]),
+      });
+    }
+
     const outcome = resolveHeistMove({
       map,
       run,
@@ -315,181 +653,25 @@ exports.postMove = async (req, res) => {
       return res.status(400).json({ error: outcome.error });
     }
 
-    let endResult = null;
-    if (outcome.lockdown) {
-      endResult = resolveHeistEnd({
-        outcome: 'LOCKDOWN',
-        run: { ...run, loot: outcome.loot },
-        squad: squadResult.rows,
-        actingAgentId: agentId,
-      });
+    const persisted = await persistMoveOutcome({
+      client,
+      userId,
+      run,
+      map,
+      squadRows: squadResult.rows,
+      agentId,
+      roomId,
+      outcome,
+    });
 
-      if (endResult.error) {
-        await client.query('ROLLBACK');
-        return res.status(400).json({ error: endResult.error });
-      }
-    }
-
-    let updatedRun;
-    if (endResult) {
-      const updateRunResult = await client.query(
-        `UPDATE heist_runs
-         SET alarm = $1,
-             current_room_id = $2,
-             cleared_room_ids = $3::text[],
-             revealed_room_ids = $4::text[],
-             loot = $5,
-             status = $6,
-             ended_at = NOW()
-         WHERE id = $7
-         RETURNING id, user_id, map_id, status, alarm, current_room_id,
-                   cleared_room_ids, revealed_room_ids, loot, started_at, ended_at`,
-        [
-          outcome.alarm,
-          outcome.current_room_id,
-          outcome.cleared_room_ids,
-          outcome.revealed_room_ids,
-          endResult.loot,
-          endResult.status,
-          run.id,
-        ]
-      );
-
-      updatedRun = formatRun(updateRunResult.rows[0]);
-
-      if (outcome.injured) {
-        await client.query(
-          `UPDATE heist_agents
-           SET injured = TRUE
-           WHERE run_id = $1 AND agent_id = $2`,
-          [run.id, agentId]
-        );
-      }
-
-      await client.query(
-        `UPDATE heist_agents
-         SET captured = TRUE
-         WHERE run_id = $1 AND agent_id = $2`,
-        [run.id, endResult.capturedAgentId]
-      );
-
-      await client.query(
-        `UPDATE agents
-         SET status = 'CAPTURED'
-         WHERE id = $1 AND user_id = $2`,
-        [endResult.capturedAgentId, userId]
-      );
-
-      if (endResult.releasedAgentIds.length > 0) {
-        await client.query(
-          `UPDATE agents
-           SET status = 'IDLE'
-           WHERE user_id = $1
-             AND id = ANY($2::int[])
-             AND status = 'ON_HEIST'`,
-          [userId, endResult.releasedAgentIds]
-        );
-      }
-
-      await client.query(
-        `INSERT INTO heist_moves (run_id, agent_id, room_id, odds, success, alarm_after)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [run.id, agentId, roomId, outcome.odds, outcome.success, outcome.alarm]
-      );
-    } else {
-      const updateRunResult = await client.query(
-        `WITH updated_run AS (
-           UPDATE heist_runs
-           SET alarm = $1::int,
-               current_room_id = $2::text,
-               cleared_room_ids = $3::text[],
-               revealed_room_ids = $4::text[],
-               loot = $5::bigint
-           WHERE id = $6::int
-           RETURNING id, user_id, map_id, status, alarm, current_room_id,
-                     cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
-         ),
-         updated_agent AS (
-           UPDATE heist_agents
-           SET injured = TRUE
-           WHERE run_id = $6::int
-             AND agent_id = $7::int
-             AND $8::boolean IS TRUE
-         ),
-         inserted_move AS (
-           INSERT INTO heist_moves (run_id, agent_id, room_id, odds, success, alarm_after)
-           VALUES ($6::int, $7::int, $9::text, $10::int, $11::boolean, $1::int)
-         )
-         SELECT id, user_id, map_id, status, alarm, current_room_id,
-                cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
-         FROM updated_run`,
-        [
-          outcome.alarm,
-          outcome.current_room_id,
-          outcome.cleared_room_ids,
-          outcome.revealed_room_ids,
-          outcome.loot,
-          run.id,
-          agentId,
-          Boolean(outcome.injured),
-          roomId,
-          outcome.odds,
-          outcome.success,
-        ]
-      );
-
-      updatedRun = formatRun(updateRunResult.rows[0]);
+    if (persisted.error) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: persisted.error });
     }
 
     await client.query('COMMIT');
 
-    const squad = squadResult.rows.map((row) => {
-      const updated = { ...row };
-      if (outcome.injured && row.id === agentId) {
-        updated.injured = true;
-      }
-      if (endResult) {
-        if (endResult.capturedAgentId === row.id) {
-          updated.captured = true;
-          updated.status = 'CAPTURED';
-        } else if (endResult.releasedAgentIds.includes(row.id) && row.status === 'ON_HEIST') {
-          updated.status = 'IDLE';
-        }
-      }
-      return withResolvedStats(updated);
-    });
-
-    const responseBody = {
-      run: updatedRun,
-      squad,
-      move: {
-        roomId,
-        agentId,
-        odds: outcome.odds,
-        success: outcome.success,
-        alarm: outcome.alarm,
-        stage: outcome.stage,
-        injured: outcome.injured,
-        lockdown: outcome.lockdown,
-      },
-      map: publicMap(map, updatedRun.revealed_room_ids),
-      options: endResult ? [] : computeOptions(map, updatedRun, squad),
-    };
-
-    if (endResult) {
-      const capturedAgent = squad.find((a) => a.id === endResult.capturedAgentId);
-      responseBody.result = {
-        status: endResult.status,
-        loot: endResult.loot,
-        lootLost: endResult.lootLost,
-        reputationGained: 0,
-        capturedAgentId: endResult.capturedAgentId,
-        capturedAgentName: capturedAgent ? capturedAgent.name : null,
-        releasedAgentIds: endResult.releasedAgentIds,
-      };
-    }
-
-    return res.json(responseBody);
+    return res.json(persisted.responseBody);
   } catch (err) {
     discardClient = true;
     if (client) {
@@ -502,6 +684,10 @@ exports.postMove = async (req, res) => {
 
     if (err && err.code === '55P03') {
       return res.status(409).json({ error: 'Heist is busy, try again.' });
+    }
+
+    if (err && err.code === '23505') {
+      return res.status(409).json({ error: 'Finish the current challenge first.' });
     }
 
     console.error('Error processing heist move:', err);
@@ -540,6 +726,18 @@ exports.postExtract = async (req, res) => {
     }
 
     const run = formatRun(runResult.rows[0]);
+    const openChallengeResult = await client.query(
+      `SELECT id
+       FROM heist_challenges
+       WHERE run_id = $1 AND status = 'OPEN'`,
+      [run.id]
+    );
+
+    if (openChallengeResult.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Finish the current challenge first.' });
+    }
+
     const map = getMap(run.map_id);
     if (!map) {
       await client.query('ROLLBACK');
@@ -656,5 +854,214 @@ exports.postExtract = async (req, res) => {
       client = null;
     }
     console.log(`[Heist] extract finished in ${Date.now() - startTime}ms`);
+  }
+};
+
+exports.postChallengeGuess = async (req, res) => {
+  const userId = req.session.userId;
+  const challengeId = parsePositiveInt(req.body && req.body.challengeId);
+  const guess = req.body && req.body.guess;
+
+  if (challengeId === null) {
+    return res.status(400).json({ error: 'A valid challenge ID is required.' });
+  }
+
+  const startTime = Date.now();
+  let client;
+  let discardClient = false;
+
+  try {
+    client = await db.pool.connect();
+    await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
+
+    const runResult = await client.query(
+      `SELECT id, user_id, map_id, status, alarm, current_room_id,
+              cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
+       FROM heist_runs
+       WHERE user_id = $1 AND status = 'ACTIVE'
+       FOR UPDATE`,
+      [userId]
+    );
+
+    if (runResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'No active heist found.' });
+    }
+
+    const run = formatRun(runResult.rows[0]);
+
+    const challengeResult = await client.query(
+      `SELECT id, run_id, agent_id, room_id, type, secret, state, status, created_at, ended_at
+       FROM heist_challenges
+       WHERE id = $1 AND run_id = $2 AND status = 'OPEN'
+       FOR UPDATE`,
+      [challengeId, run.id]
+    );
+
+    if (challengeResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Open challenge not found.' });
+    }
+
+    const challengeRow = challengeResult.rows[0];
+    const guessResult = applyGuess({
+      secret: challengeRow.secret,
+      state: challengeRow.state,
+      guess,
+    });
+
+    if (guessResult.error) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: guessResult.error });
+    }
+
+    if (guessResult.state.status === 'OPEN') {
+      const updateResult = await client.query(
+        `UPDATE heist_challenges
+         SET state = $1::jsonb
+         WHERE id = $2
+         RETURNING id, run_id, agent_id, room_id, type, state, status, created_at, ended_at`,
+        [JSON.stringify(guessResult.state), challengeRow.id]
+      );
+
+      await client.query('COMMIT');
+
+      return res.json({
+        challenge: toPublicChallenge(updateResult.rows[0]),
+      });
+    }
+
+    const finished = await finishChallengeAndMove({
+      client,
+      userId,
+      run,
+      challengeRow,
+      nextState: guessResult.state,
+      finalStatus: guessResult.state.status,
+    });
+
+    if (finished.error) {
+      await client.query('ROLLBACK');
+      return res.status(finished.statusCode).json({ error: finished.error });
+    }
+
+    await client.query('COMMIT');
+
+    return res.json(finished.responseBody);
+  } catch (err) {
+    discardClient = true;
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('Rollback error during challenge guess:', rollbackErr);
+      }
+    }
+
+    if (err && err.code === '55P03') {
+      return res.status(409).json({ error: 'Heist is busy, try again.' });
+    }
+
+    console.error('Error processing challenge guess:', err);
+    return res.status(500).json({ error: 'Failed to process challenge guess.' });
+  } finally {
+    if (client) {
+      client.release(discardClient);
+      client = null;
+    }
+    console.log(`[Heist] challenge guess finished in ${Date.now() - startTime}ms`);
+  }
+};
+
+exports.postChallengeAbandon = async (req, res) => {
+  const userId = req.session.userId;
+  const challengeId = parsePositiveInt(req.body && req.body.challengeId);
+
+  if (challengeId === null) {
+    return res.status(400).json({ error: 'A valid challenge ID is required.' });
+  }
+
+  const startTime = Date.now();
+  let client;
+  let discardClient = false;
+
+  try {
+    client = await db.pool.connect();
+    await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
+
+    const runResult = await client.query(
+      `SELECT id, user_id, map_id, status, alarm, current_room_id,
+              cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
+       FROM heist_runs
+       WHERE user_id = $1 AND status = 'ACTIVE'
+       FOR UPDATE`,
+      [userId]
+    );
+
+    if (runResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'No active heist found.' });
+    }
+
+    const run = formatRun(runResult.rows[0]);
+
+    const challengeResult = await client.query(
+      `SELECT id, run_id, agent_id, room_id, type, state, status, created_at, ended_at
+       FROM heist_challenges
+       WHERE id = $1 AND run_id = $2 AND status = 'OPEN'
+       FOR UPDATE`,
+      [challengeId, run.id]
+    );
+
+    if (challengeResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Open challenge not found.' });
+    }
+
+    const challengeRow = challengeResult.rows[0];
+    const abandonedState = {
+      ...challengeRow.state,
+      status: 'LOST',
+    };
+
+    const finished = await finishChallengeAndMove({
+      client,
+      userId,
+      run,
+      challengeRow,
+      nextState: abandonedState,
+      finalStatus: 'LOST',
+    });
+
+    if (finished.error) {
+      await client.query('ROLLBACK');
+      return res.status(finished.statusCode).json({ error: finished.error });
+    }
+
+    await client.query('COMMIT');
+
+    return res.json(finished.responseBody);
+  } catch (err) {
+    discardClient = true;
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('Rollback error during challenge abandon:', rollbackErr);
+      }
+    }
+
+    if (err && err.code === '55P03') {
+      return res.status(409).json({ error: 'Heist is busy, try again.' });
+    }
+
+    console.error('Error abandoning challenge:', err);
+    return res.status(500).json({ error: 'Failed to abandon challenge.' });
+  } finally {
+    if (client) {
+      client.release(discardClient);
+      client = null;
+    }
+    console.log(`[Heist] challenge abandon finished in ${Date.now() - startTime}ms`);
   }
 };
