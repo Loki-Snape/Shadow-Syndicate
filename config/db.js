@@ -5,7 +5,7 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   keepAlive: true,
   connectionTimeoutMillis: 10000,
-  idleTimeoutMillis: 10000,
+  idleTimeoutMillis: 240000,
   query_timeout: 15000,
 });
 

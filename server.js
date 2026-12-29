@@ -31,6 +31,18 @@ app.use(express.urlencoded({ extended: true }));
 
 app.set('trust proxy', 1);
 
+// Request timing for heist endpoints
+app.use((req, res, next) => {
+  if (req.path.startsWith('/heist')) {
+    const reqPath = req.path;
+    const start = Date.now();
+    res.on('finish', () => {
+      console.log(`[Request] ${req.method} ${reqPath} total ${Date.now() - start}ms`);
+    });
+  }
+  next();
+});
+
 // Express Session Configuration
 app.use(
   session({
