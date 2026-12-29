@@ -50,7 +50,75 @@
   let selectedStartIds = new Set();
   let isPending = false;
   let pendingResult = null;
+  let cbFinishedView = null;
   const eventLog = [];
+
+  function isChallengeOpen() {
+    return Boolean(state && state.challenge && state.challenge.status === 'OPEN');
+  }
+
+  function isChallengeBlocking() {
+    return isChallengeOpen() || Boolean(cbFinishedView);
+  }
+
+  function getChallengeMeta(challenge) {
+    const room =
+      state && state.map && Array.isArray(state.map.rooms)
+        ? state.map.rooms.find(function (r) { return r.id === challenge.roomId; })
+        : null;
+    const agent =
+      state && Array.isArray(state.squad)
+        ? state.squad.find(function (a) { return a.id === challenge.agentId; })
+        : null;
+    return {
+      roomName: room ? room.name : challenge.roomId,
+      agentName: agent ? agent.name : 'Agent',
+      alarm: state && state.run ? Number(state.run.alarm) || 0 : 0,
+    };
+  }
+
+  function syncChallengeUi() {
+    if (!window.CodeBreakerUI) return;
+
+    if (pendingResult) {
+      window.CodeBreakerUI.close();
+      return;
+    }
+
+    if (cbFinishedView) {
+      window.CodeBreakerUI.open({
+        challenge: cbFinishedView.challenge,
+        meta: cbFinishedView.meta,
+        summary: cbFinishedView.summary,
+        onContinue: handleChallengeContinue,
+      });
+      window.CodeBreakerUI.setPending(isPending);
+      return;
+    }
+
+    if (isChallengeOpen()) {
+      const challenge = state.challenge;
+      const meta = getChallengeMeta(challenge);
+      if (window.CodeBreakerUI.isOpen()) {
+        window.CodeBreakerUI.update({
+          challenge: challenge,
+          meta: meta,
+        });
+      } else {
+        window.CodeBreakerUI.open({
+          challenge: challenge,
+          meta: meta,
+          onSubmit: submitChallengeGuess,
+          onAbandon: submitChallengeAbandon,
+          onContinue: handleChallengeContinue,
+        });
+      }
+      window.CodeBreakerUI.setPending(isPending);
+      return;
+    }
+
+    window.CodeBreakerUI.close();
+  }
 
   function fitShellHeight() {
     const nav = document.querySelector('nav');
@@ -295,6 +363,7 @@
       squad: Array.isArray(data.squad) ? data.squad : [],
       idleAgents: nextIdleAgents,
       options: Array.isArray(data.options) ? data.options : [],
+      challenge: data.challenge || null,
     };
 
     if (state.run && state.run.status === 'ACTIVE' && Array.isArray(state.squad)) {
@@ -341,7 +410,7 @@
           run.cleared_room_ids.includes(run.current_room_id) &&
           alarm < 100;
         extractBtn.classList.remove('hidden');
-        extractBtn.disabled = isPending || !canExtract || Boolean(pendingResult);
+        extractBtn.disabled = isPending || !canExtract || Boolean(pendingResult) || isChallengeBlocking();
       } else {
         extractBtn.classList.add('hidden');
         extractBtn.disabled = true;
@@ -410,7 +479,9 @@
     mapSvg.setAttribute('viewBox', '0 0 ' + vb.width + ' ' + vb.height);
 
     const run = state.run;
-    const isLockdown = Boolean(run && (Number(run.alarm) >= 100 || run.status !== 'ACTIVE'));
+    const isLockdown = Boolean(
+      run && (Number(run.alarm) >= 100 || run.status !== 'ACTIVE' || isChallengeBlocking())
+    );
     const currentId = run ? run.current_room_id : map.startRoomId;
     const clearedSet = new Set(run && Array.isArray(run.cleared_room_ids) ? run.cleared_room_ids : []);
     const optionsByRoom = new Map();
@@ -753,7 +824,7 @@
 
   function renderStartOverlay() {
     const run = state && state.run;
-    if (run || pendingResult) {
+    if (run || pendingResult || cbFinishedView) {
       startOverlayEl.classList.add('hidden');
       startOverlayEl.classList.remove('flex');
       return;
@@ -912,6 +983,207 @@
     renderEventLog();
     renderStartOverlay();
     renderResultOverlay();
+    syncChallengeUi();
+  }
+
+  function logMoveOutcome(move, agentLabel, roomLabel, wasCleared) {
+    if (!move) return;
+    if (move.lockdown) {
+      addLogEntry(agentLabel + ' triggered LOCKDOWN at ' + roomLabel + ' (alarm 100).', 'error');
+    } else if (move.success) {
+      addLogEntry(
+        agentLabel +
+          (wasCleared ? ' moved to ' : ' cleared ') +
+          roomLabel +
+          ' (' +
+          move.odds +
+          '% odds, alarm ' +
+          move.alarm +
+          ').',
+        wasCleared ? 'neutral' : 'success'
+      );
+    } else {
+      const injuryNote = move.injured ? ' Agent injured.' : '';
+      addLogEntry(
+        agentLabel + ' failed ' + roomLabel + ' (' + move.odds + '% odds, alarm ' + move.alarm + ').' + injuryNote,
+        move.injured ? 'warn' : 'error'
+      );
+    }
+  }
+
+  function handleChallengeFinishedResponse(result, abandoned) {
+    const challenge = result.challenge;
+    const move = result.move;
+    const meta = challenge ? getChallengeMeta(challenge) : { roomName: 'room', agentName: 'Agent', alarm: 0 };
+    const nextAlarm = result.run ? Number(result.run.alarm) || 0 : meta.alarm;
+
+    if (abandoned) {
+      addLogEntry(
+        meta.agentName + ' abandoned ' + meta.roomName + ' (alarm ' + nextAlarm + ').',
+        move && move.injured ? 'warn' : 'error'
+      );
+    } else {
+      logMoveOutcome(move, meta.agentName, meta.roomName, false);
+    }
+
+    if (result.result) {
+      cbFinishedView = null;
+      pendingResult = result.result;
+      applyResponseState(Object.assign({}, result, { challenge: null }));
+      return;
+    }
+
+    let summary = '';
+    if (challenge && challenge.status === 'WON') {
+      summary = 'Code cracked. ' + meta.roomName + ' cleared (alarm ' + nextAlarm + ').';
+    } else if (abandoned) {
+      summary = 'Breach abandoned. Alarm rose to ' + nextAlarm + '.';
+    } else {
+      summary = 'Out of attempts. Alarm rose to ' + nextAlarm + '.';
+    }
+    if (move && move.injured) {
+      summary += ' ' + meta.agentName + ' was injured.';
+    }
+
+    cbFinishedView = {
+      challenge: challenge,
+      meta: {
+        roomName: meta.roomName,
+        agentName: meta.agentName,
+        alarm: nextAlarm,
+      },
+      summary: summary,
+    };
+
+    applyResponseState(result);
+  }
+
+  async function submitChallengeGuess(guess) {
+    if (isPending || !isChallengeOpen()) return;
+
+    const challengeId = state.challenge.id;
+    isPending = true;
+    if (window.CodeBreakerUI) {
+      window.CodeBreakerUI.setPending(true);
+      window.CodeBreakerUI.setError('');
+    }
+    renderHud();
+
+    try {
+      const result = await fetchJson('/heist/challenge/guess', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          _csrf: csrfInput ? csrfInput.value : '',
+          challengeId: challengeId,
+          guess: guess,
+        }),
+      });
+
+      if (result && result.challenge && !result.run) {
+        // Still OPEN: update only the challenge panel, never reset run/map/squad
+        state.challenge = result.challenge;
+        if (window.CodeBreakerUI) {
+          window.CodeBreakerUI.update({
+            challenge: result.challenge,
+            meta: getChallengeMeta(result.challenge),
+          });
+        }
+        return;
+      }
+
+      handleChallengeFinishedResponse(result, false);
+    } catch (err) {
+      const message = err && err.message ? err.message : 'Failed to submit guess.';
+      showError(errorEl, message);
+      try {
+        await loadState();
+      } catch (reloadErr) {
+        const reloadMsg = reloadErr && reloadErr.message ? reloadErr.message : 'Failed to reload heist state.';
+        const combined = message + ' (' + reloadMsg + ')';
+        showError(errorEl, combined);
+        if (window.CodeBreakerUI) {
+          window.CodeBreakerUI.setError(combined);
+        }
+        return;
+      }
+      if (window.CodeBreakerUI) {
+        window.CodeBreakerUI.setError(message);
+      }
+    } finally {
+      isPending = false;
+      if (window.CodeBreakerUI) {
+        window.CodeBreakerUI.setPending(false);
+      }
+      renderHud();
+      renderSquad();
+    }
+  }
+
+  async function submitChallengeAbandon() {
+    if (isPending || !isChallengeOpen()) return;
+
+    const challengeId = state.challenge.id;
+    isPending = true;
+    if (window.CodeBreakerUI) {
+      window.CodeBreakerUI.setPending(true);
+      window.CodeBreakerUI.setError('');
+    }
+    renderHud();
+
+    try {
+      const result = await fetchJson('/heist/challenge/abandon', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          _csrf: csrfInput ? csrfInput.value : '',
+          challengeId: challengeId,
+        }),
+      });
+
+      handleChallengeFinishedResponse(result, true);
+    } catch (err) {
+      const message = err && err.message ? err.message : 'Failed to abandon challenge.';
+      showError(errorEl, message);
+      try {
+        await loadState();
+      } catch (reloadErr) {
+        const reloadMsg = reloadErr && reloadErr.message ? reloadErr.message : 'Failed to reload heist state.';
+        const combined = message + ' (' + reloadMsg + ')';
+        showError(errorEl, combined);
+        if (window.CodeBreakerUI) {
+          window.CodeBreakerUI.setError(combined);
+        }
+        return;
+      }
+      if (window.CodeBreakerUI) {
+        window.CodeBreakerUI.setError(message);
+      }
+    } finally {
+      isPending = false;
+      if (window.CodeBreakerUI) {
+        window.CodeBreakerUI.setPending(false);
+      }
+      renderHud();
+      renderSquad();
+    }
+  }
+
+  function handleChallengeContinue() {
+    cbFinishedView = null;
+    if (state) {
+      state.challenge = null;
+    }
+    if (window.CodeBreakerUI) {
+      window.CodeBreakerUI.close();
+    }
+    render();
   }
 
   async function submitStart() {
@@ -939,6 +1211,7 @@
       });
       selectedStartIds.clear();
       pendingResult = null;
+      cbFinishedView = null;
       addLogEntry('Heist started at Service Dock.', 'neutral');
       applyResponseState(data);
     } catch (err) {
@@ -963,7 +1236,7 @@
   }
 
   async function submitMove(roomId) {
-    if (isPending || pendingResult || !state || !state.run) return;
+    if (isPending || pendingResult || isChallengeBlocking() || !state || !state.run) return;
     if (state.run.status !== 'ACTIVE' || Number(state.run.alarm) >= 100) return;
     if (selectedAgentId === null) {
       showError(errorEl, 'Select an acting agent first.');
@@ -998,27 +1271,9 @@
 
       const move = result.move;
       if (move) {
-        if (move.lockdown) {
-          addLogEntry(agentLabel + ' triggered LOCKDOWN at ' + roomLabel + ' (alarm 100).', 'error');
-        } else if (move.success) {
-          addLogEntry(
-            agentLabel +
-              (wasCleared ? ' moved to ' : ' cleared ') +
-              roomLabel +
-              ' (' +
-              move.odds +
-              '% odds, alarm ' +
-              move.alarm +
-              ').',
-            wasCleared ? 'neutral' : 'success'
-          );
-        } else {
-          const injuryNote = move.injured ? ' Agent injured.' : '';
-          addLogEntry(
-            agentLabel + ' failed ' + roomLabel + ' (' + move.odds + '% odds, alarm ' + move.alarm + ').' + injuryNote,
-            move.injured ? 'warn' : 'error'
-          );
-        }
+        logMoveOutcome(move, agentLabel, roomLabel, wasCleared);
+      } else if (result.challenge) {
+        addLogEntry(agentLabel + ' started a code breaker at ' + roomLabel + '.', 'neutral');
       }
 
       if (result.result) {
@@ -1045,7 +1300,7 @@
   }
 
   async function submitExtract() {
-    if (isPending || pendingResult || !state || !state.run) return;
+    if (isPending || pendingResult || isChallengeBlocking() || !state || !state.run) return;
     if (state.run.status !== 'ACTIVE' || Number(state.run.alarm) >= 100) return;
 
     isPending = true;
