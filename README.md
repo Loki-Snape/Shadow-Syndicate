@@ -2,15 +2,15 @@
 
 A server-rendered cyberpunk syndicate management game built with **Node.js**, **Express**, **EJS**, **Tailwind CSS**, and **PostgreSQL** (Neon-compatible).
 
-Recruit operatives, send them on timed corporate raids, buy gear on the Black Market, and climb the Net Worth leaderboard.
+Recruit operatives, infiltrate the OmniData Vault in turn-based heists, buy gear on the Black Market, and climb the Net Worth leaderboard.
 
 ---
 
 ## Tech Stack
 
 - **Runtime:** Node.js `24.x`
-- **Backend:** Express 4, `express-session` + `connect-pg-simple` (PostgreSQL session store), `bcryptjs`, `express-rate-limit`, `node-cron`
-- **Frontend:** EJS with `express-ejs-layouts`, compiled Tailwind CSS (`tailwindcss` `3.4.17`)
+- **Backend:** Express 4, `express-session` + `connect-pg-simple` (PostgreSQL session store), `bcryptjs`, `express-rate-limit`
+- **Frontend:** EJS with `express-ejs-layouts`, compiled Tailwind CSS (`tailwindcss` `3.4.17`), plain browser JS
 - **Database:** PostgreSQL (SSL controlled via `sslmode` in `DATABASE_URL`)
 
 ---
@@ -33,31 +33,73 @@ Recruit operatives, send them on timed corporate raids, buy gear on the Black Ma
 
 ### Credits & Agent Recruitment (`/dashboard`)
 - Starting credits on registration: **1,500 CR** (`config/game.js`, `migrations/003_starting_credits.sql`)
-- Recruitment cost: **500 CR** per operative (atomic credit deduction in a database transaction)
+- Recruitment cost: **500 CR** per operative (`config/game.js`), or **Free (`0 CR`)** when the player has **0** non-captured agents (`status <> 'CAPTURED'`) and fewer than **500 CR** (`game/economy.js`, `recruitPrice`)
+- Recruitment runs in a transaction that locks the user row (`SELECT ... FOR UPDATE`), counts usable agents, computes the price, deducts credits when cost > 0, and inserts the new agent as `IDLE`
 - Agent codename: trimmed, 2–20 characters (letters, numbers, spaces, underscores)
-- Classes and randomized starting Hacking Power (`controllers/dashboardController.js`):
+- Dashboard status labels include `Idle`, `On heist`, `Captured`, `On raid`, and `Recovering`
+- Agent classes, randomized starting `hack_stat` shown on the dashboard (`controllers/dashboardController.js`), and heist stats (`game/rules.js`):
 
-| Class | Hacking Power |
-|-------|---------------|
-| **Netrunner** | 15–25 |
-| **Enforcer** | 20–30 |
-| **Decryptor** | 10–20 |
+| Class | Dashboard Hacking Power | Heist `hack` | Heist `stealth` | Heist `combat` |
+|-------|-------------------------|--------------|-----------------|----------------|
+| **Netrunner** | 15–25 | 18 | 12 | 6 |
+| **Enforcer** | 20–30 | 8 | 6 | 20 |
+| **Decryptor** | 10–20 | 16 | 10 | 8 |
 
-### Timed Raids (`/raids`)
-Launch any `IDLE` operative against a corporate target (`controllers/raidController.js`):
+  When resolving heist stats (`resolveStats`), legacy agents whose stored `stealth_stat` and `combat_stat` are both `10` (the default for newly recruited agents) use the class stat block above. Agents with any other `stealth_stat` or `combat_stat` use their stored `hack_stat`, `stealth_stat`, and `combat_stat` values.
 
-| Target | Operation | Difficulty | Duration | Reward |
-|--------|-----------|------------|----------|--------|
-| **OmniData** | OmniData Vault Breach | `EASY` | 60 s | 350 CR |
-| **Aegis Corp** | Aegis Corp Infiltration | `MEDIUM` | 120 s | 800 CR |
-| **Quantum Dynamics** | Quantum Dynamics Core Extraction | `HARD` | 300 s | 2,500 CR |
+### Heists (`/heist`)
+Turn-based facility infiltration replaces the retired timed raids feature (`GET /raids` redirects to `/heist`).
 
-- Live client-side countdown timers for active operations
-- Background worker (`workers/raidWorker.js`) runs every **10 seconds** (`*/10 * * * * *`) using `FOR UPDATE OF rl SKIP LOCKED`
-- **85%** chance of success (`Math.random() < 0.85`):
-  - **SUCCESS:** credits awarded, **+10 reputation**, transaction logged, agent returns to `IDLE`
-  - **FAILED:** no credits or reputation awarded (`0 CR` in history), agent returns to `IDLE`
-- Mission history displays the latest **20** completed raids
+- **Starting a run (`POST /heist/start`):** pick **1 to 3** unique `IDLE` agents. Their status changes to `ON_HEIST` and the run starts at **Service Dock** (`lobby`, already cleared) with alarm `0` and loot `0`. Only one `ACTIVE` heist is allowed per player (`idx_heist_runs_one_active_per_user`).
+- **Map — OmniData Vault** (`game/maps/omnidata.js`, `game/maps/index.js`):
+
+| Room | Type | Difficulty | Loot | Hidden |
+|------|------|------------|------|--------|
+| **Service Dock** | `entry` | 0 | 0 CR | No (start) |
+| **Camera Hub** | `stealth` | 8 | 100 CR | No |
+| **Guard Post** | `combat` | 10 | 100 CR | No |
+| **Data Relay** | `hack` | 11 | 150 CR | No |
+| **Drone Bay** | `combat` | 12 | 200 CR | No |
+| **Atrium** | `stealth` | 11 | 150 CR | No |
+| **Server Farm** | `hack` | 13 | 250 CR | No |
+| **Security Core** | `combat` | 14 | 250 CR | No |
+| **OmniData Vault** | `hack` | 16 | 600 CR | No |
+| **Black Box** | `stealth` | 15 | 500 CR | Yes (adjacent to Server Farm) |
+
+- **Hidden rooms:** `publicMap` removes unrevealed hidden rooms and any edges touching them, and strips the `hidden` property before sending the map to the browser. Clearing an adjacent room (Server Farm for Black Box) adds the hidden room to `revealed_room_ids` so it becomes visible and reachable.
+- **Success odds (`game/rules.js`):**
+  - `50 + 3 * (stat - (difficulty + difficultyBonus))`, clamped to **10%–95%**
+  - Uses the acting agent's stat matching the room type (`hack`, `stealth`, or `combat`) and the alarm value **before** the move
+  - Odds are calculated on the server and returned in `options`
+  - Revisiting an already cleared room skips the roll (`100%` odds, no extra loot) and adds **+5** alarm (capped at `100`)
+- **Alarm rules (`game/rules.js`):**
+  - Every move into an uncleared room adds **+5** alarm on success or **+25** alarm on failure (`+5` plus `+20`), capped at **100**
+  - Alarm stages and difficulty bonuses (not cumulative):
+
+| Alarm | Stage | Difficulty Bonus |
+|-------|-------|------------------|
+| 0–39 | `calm` | +0 |
+| 40–74 | `alert` | +2 |
+| 75–99 | `high` | +5 |
+| 100 | `lockdown` | Moves disabled |
+
+- **Move outcomes (`game/heist.js`, `POST /heist/move`):**
+  - **Success:** squad moves into the target room, adds it to `cleared_room_ids`, adds its loot to the run total, and reveals any hidden neighbors
+  - **Failure:** squad remains in the current room; only alarm increases and no loot is gained
+- **Injury (`game/rules.js`, `controllers/heistController.js`):**
+  - When a move **fails** and the resulting alarm is **75–99**, the acting agent is marked injured (`heist_agents.injured = TRUE`) inside the move transaction
+  - Not triggered on success or when alarm reaches `100`
+- **Lockdown (`game/heist.js`, `controllers/heistController.js`):**
+  - Triggered when alarm reaches **100** (including by revisiting a cleared room)
+  - In the same transaction: run status is set to `LOCKDOWN`, loot is reset to `0`, `ended_at` is set, the acting agent is marked captured (`heist_agents.captured = TRUE` and `agents.status = 'CAPTURED'`), and all other non-captured squad members return from `ON_HEIST` to `IDLE`
+  - No credits or reputation are awarded; the response returns `lootLost`
+- **Extraction & rewards (`POST /heist/extract`, `game/heist.js`, `game/economy.js`):**
+  - Allowed only while the run is `ACTIVE` and `current_room_id` is in `cleared_room_ids`
+  - Sets run status to `EXTRACTED`, keeps loot, sets `ended_at`, and returns non-captured squad members from `ON_HEIST` to `IDLE`
+  - Rewards (`heistRewards`): `credits = loot` and `reputation = Math.floor(loot / 100)`
+  - When `loot > 0`, adds credits and reputation to the user and inserts a `transactions` row of type `HEIST_REWARD` in the same transaction
+- **Move log:** each move is recorded in `heist_moves` with `agent_id`, `room_id`, `odds`, `success`, and `alarm_after`
+- **UI (`views/heist.ejs`, `public/js/heist.js`):** full-window SVG facility map with reachable room odds, alarm bar (markers at 40 and 75), squad selector, event log, Extract button, and start/result overlays
 
 ### Black Market (`/market`)
 Transacted atomically with row locks (`FOR UPDATE`) on item stock, user credits, and inventory.
@@ -119,10 +161,18 @@ Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
    psql "$DATABASE_URL" -f migrations/003_starting_credits.sql
    psql "$DATABASE_URL" -f migrations/004_sessions.sql
    psql "$DATABASE_URL" -f migrations/005_market_catalog.sql
+   psql "$DATABASE_URL" -f migrations/006_heist_tables.sql
+   psql "$DATABASE_URL" -f migrations/007_retire_raids.sql
    ```
-   All five migrations are safe to re-run.
+   - `001`–`006` are safe to re-run.
+   - **`007_retire_raids.sql`** marks any `IN_PROGRESS` rows in `raid_logs` as `FAILED` (with `completed_at = NOW()`) and sets `ON_RAID` agents back to `IDLE`, keeping all tables. **Run `007` only after the new code is deployed.**
 
-4. **Start the dev server** (compiles Tailwind CSS to `public/css/app.css` and starts Node with `--watch`):
+4. **Run the unit tests:**
+   ```bash
+   npm test
+   ```
+
+5. **Start the dev server** (compiles Tailwind CSS to `public/css/app.css` and starts Node with `--watch`):
    ```bash
    npm run dev
    ```
@@ -132,13 +182,14 @@ Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
 - `npm run build:css` — compiles `src/styles.css` to `public/css/app.css` (minified, gitignored)
 - `npm run dev` — builds CSS and runs `node --watch server.js`
 - `npm start` — runs `node server.js`
+- `npm test` — runs unit tests with Node's built-in test runner (`node --test`)
 
 ---
 
 ## Deploying to Render
 
-1. Run migrations `001` through `005` (in order) against your production PostgreSQL database (for example, Neon).
-2. Create a **Web Service** on Render pointing to this repository.
+1. Run migrations `001` through `006` (in order) against your production PostgreSQL database (for example, Neon).
+2. Create a **Web Service** on Render pointing to this repository, **in the same region as your database** to keep database round trips low.
 3. Configure the service:
    - **Build Command:** `npm install && npm run build:css`
    - **Start Command:** `npm start`
@@ -146,6 +197,7 @@ Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
    - `DATABASE_URL` — production PostgreSQL connection string (include `sslmode=require` as required by your host)
    - `SESSION_SECRET` — strong random secret (e.g. `openssl rand -hex 32`)
    - `NODE_ENV` — `production`
+5. After the new code is deployed, run `migrations/007_retire_raids.sql` against the production database.
 
 ---
 
@@ -153,7 +205,6 @@ Displayed on the Dashboard and Leaderboard alongside `<n> REP`:
 
 The following features are planned for future versions and are **not** currently implemented in this codebase:
 
-- **Heists** — multi-step operations with higher stakes and Heat
 - **City map** — interactive districts across Neo-Veridia
 - **Homes** — player hideouts and upgrades
 - **Attacks** — player-versus-player actions
