@@ -42,12 +42,14 @@
     @apply rounded-md border border-[#00FF66]/50 bg-[#00FF66]/10 px-4 py-3 text-sm text-[#80FFB3];
   }
 
-  .heist-shell {
+  .heist-shell,
+  .city-shell {
     min-height: calc(100dvh - var(--nav-h, 56px));
   }
 
   @media (min-width: 768px) {
-    .heist-shell {
+    .heist-shell,
+    .city-shell {
       height: calc(100dvh - var(--nav-h, 56px));
       overflow: hidden;
     }
@@ -209,6 +211,56 @@
   }
 }
 
+@keyframes city-car-flow {
+  from {
+    stroke-dashoffset: 640;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.city-car-east {
+  stroke-dasharray: 26 294;
+  animation: city-car-flow 9s linear infinite;
+}
+
+.city-car-west {
+  stroke-dasharray: 22 298;
+  animation: city-car-flow 11s linear infinite reverse;
+}
+
+.city-car-south {
+  stroke-dasharray: 24 296;
+  animation: city-car-flow 10s linear infinite;
+}
+
+.city-car-north {
+  stroke-dasharray: 20 300;
+  animation: city-car-flow 12s linear infinite reverse;
+}
+
+.city-marker {
+  cursor: pointer;
+  outline: none;
+}
+
+.city-marker-ring {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.city-marker[data-selected='true'] .city-marker-ring,
+.city-marker:hover .city-marker-ring {
+  opacity: 0.9;
+}
+
+.city-marker:focus-visible .city-marker-ring {
+  stroke: #ffffff;
+  stroke-width: 3;
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .heist-room-reachable-ring {
     animation: none;
@@ -246,6 +298,15 @@
   .cam-scene-scan {
     animation: none;
     opacity: 0.25;
+  }
+
+  .city-car-east,
+  .city-car-west,
+  .city-car-south,
+  .city-car-north {
+    animation: none;
+    stroke-dasharray: none;
+    stroke-opacity: 0.2;
   }
 }
 

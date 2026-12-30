@@ -10,6 +10,7 @@ const { getRank } = require('./config/ranks');
 const csrfProtection = require('./middleware/csrf');
 const authRoutes = require('./routes/authRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
+const cityRoutes = require('./routes/cityRoutes');
 const heistRoutes = require('./routes/heistRoutes');
 const marketRoutes = require('./routes/marketRoutes');
 const leaderboardRoutes = require('./routes/leaderboardRoutes');
@@ -69,6 +70,7 @@ app.use(csrfProtection);
 // Mount Routes
 app.use('/', authRoutes);
 app.use('/', dashboardRoutes);
+app.use('/', cityRoutes);
 app.use('/', heistRoutes);
 app.use('/', marketRoutes);
 app.use('/', leaderboardRoutes);
