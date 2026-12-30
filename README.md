@@ -68,13 +68,13 @@ Turn-based facility infiltration replaces the retired timed raids feature (`GET 
 
 - **Hidden rooms:** `publicMap` removes unrevealed hidden rooms and any edges touching them, and strips the `hidden` property before sending the map to the browser. Clearing an adjacent room (Server Farm for Black Box) adds the hidden room to `revealed_room_ids` so it becomes visible and reachable.
 - **Success odds (`game/rules.js`):**
-  - Applies to uncleared rooms resolved by a dice roll (all rooms except the three Code Breaker hack rooms below)
+  - Applies to uncleared rooms resolved by a dice roll (currently the `combat` rooms: **Guard Post**, **Drone Bay**, and **Security Core** — hack rooms use **Code Breaker** and stealth rooms use **Patrol Grid** below)
   - `50 + 3 * (stat - (difficulty + difficultyBonus))`, clamped to **10%–95%**
   - Uses the acting agent's stat matching the room type (`hack`, `stealth`, or `combat`) and the alarm value **before** the move
-  - Odds are calculated on the server and returned in `options` (`options` is `[]` while a challenge is open)
+  - Odds are calculated on the server and returned in `options` (`options` is `[]` while a challenge is open). Each option also includes `game` (`'CODE'`, `'GRID'`, or `null`; always `null` for cleared rooms)
   - Revisiting an already cleared room skips the roll (`100%` odds, no extra loot) and adds **+5** alarm (capped at `100`)
 - **Alarm rules (`game/rules.js`):**
-  - Every move into an uncleared room (dice roll or completed Code Breaker challenge) adds **+5** alarm on success or **+25** alarm on failure (`+5` plus `+20`), capped at **100**
+  - Every move into an uncleared room (dice roll or completed Code Breaker / Patrol Grid challenge) adds **+5** alarm on success or **+25** alarm on failure (`+5` plus `+20`), capped at **100**
   - Alarm stages and difficulty bonuses (not cumulative):
 
 | Alarm | Stage | Difficulty Bonus |
@@ -85,7 +85,7 @@ Turn-based facility infiltration replaces the retired timed raids feature (`GET 
 | 100 | `lockdown` | Moves disabled |
 
 - **Move outcomes (`game/heist.js`, `POST /heist/move`):**
-  - Entering an uncleared **Data Relay**, **Server Farm**, or **OmniData Vault** starts a Code Breaker challenge instead of rolling immediately (see below)
+  - Entering an uncleared **Data Relay**, **Server Farm**, or **OmniData Vault** starts a **Code Breaker** challenge (`CODE`); entering an uncleared **Camera Hub**, **Atrium**, or **Black Box** starts a **Patrol Grid** challenge (`GRID`) instead of rolling immediately (see below)
   - **Success:** squad moves into the target room, adds it to `cleared_room_ids`, adds its loot to the run total, and reveals any hidden neighbors
   - **Failure:** squad remains in the current room; only alarm increases and no loot is gained
 - **Injury (`game/rules.js`, `controllers/heistController.js`):**
@@ -101,7 +101,7 @@ Turn-based facility infiltration replaces the retired timed raids feature (`GET 
   - Rewards (`heistRewards`): `credits = loot` and `reputation = Math.floor(loot / 100)`
   - When `loot > 0`, adds credits and reputation to the user and inserts a `transactions` row of type `HEIST_REWARD` in the same transaction
 - **Move log:** each completed move is recorded in `heist_moves` with `agent_id`, `room_id`, `odds`, `success`, and `alarm_after`
-- **UI (`views/heist.ejs`, `public/js/heist.js`, `views/partials/relay-scene.ejs`, `public/js/codebreaker.js`):** full-window SVG facility map with reachable room odds, alarm bar (markers at 40 and 75), squad selector, event log, Extract button, start/result overlays, and the Code Breaker overlay
+- **UI (`views/heist.ejs`, `public/js/heist.js`, `views/partials/relay-scene.ejs`, `public/js/codebreaker.js`, `views/partials/camera-scene.ejs`, `public/js/patrolgrid.js`):** full-window SVG facility map showing `CODE` / `SNEAK` badges for uncleared challenge rooms and percentages for dice-roll rooms, alarm bar (markers at 40 and 75), squad selector, event log, Extract button, start/result overlays, and the Code Breaker and Patrol Grid overlays
 
 #### Code Breaker (`game/minigames/codebreaker.js`, `game/challenges.js`)
 Entering an uncleared **Data Relay**, **Server Farm**, or **OmniData Vault** opens a Code Breaker challenge (`type: 'CODE'`) instead of a dice roll.
@@ -128,24 +128,58 @@ Entering an uncleared **Data Relay**, **Server Farm**, or **OmniData Vault** ope
   - The `secret` stays on the server and is never returned in API responses (`toPublicChallenge` / `publicView`).
   - An invalid guess (wrong length, symbol outside the room's pool, or repeated symbol) returns HTTP `400` and does not use an attempt. A challenge that is not `OPEN` returns HTTP `404`.
 
+#### Patrol Grid (`game/minigames/patrolgrid.js`, `game/challenges.js`, `public/js/patrolgrid.js`)
+Entering an uncleared **Camera Hub**, **Atrium**, or **Black Box** opens a Patrol Grid stealth challenge (`type: 'GRID'`) instead of a dice roll. No new migration is needed — `migrations/008_heist_challenges.sql` already allows `'GRID'` in its `type` check constraint.
+
+| Room | Room ID | Grid Size | Turn Limit | View Radius | Watchers (range `2`) |
+|------|---------|-----------|------------|-------------|----------------------|
+| **Camera Hub** | `cameras` | `6×6` | 16 | `null` (full view) | 3 stationary rotating cameras |
+| **Atrium** | `atrium` | `7×7` | 18 | `null` (full view) | 2 guards on looping patrols |
+| **Black Box** | `blackbox` | `7×7` | 20 | `2` | 3 guards on looping patrols |
+
+- **Watchers & sightlines:**
+  - Each watcher follows a fixed loop of frames (`{ x, y, facing }`) and starts at a random phase. Guards move at most 1 tile between consecutive frames (including last back to first); cameras stay fixed and rotate their facing.
+  - A watcher's watched tiles are its own tile plus up to `range` tiles straight ahead in its facing direction, stopping before a wall or the grid edge.
+  - The start tile is unwatched at turn 0 for every starting phase. Full routes and phases stay in `secret` on the server and are never included in `state` or API responses.
+- **Stealth thresholds:**
+  - `margin = stat - (difficulty + difficultyBonus(alarm))`, using the acting agent's `stealth` stat (`resolveStats(agent).stealth`), the room's `difficulty`, and the current alarm difficulty bonus
+  - `allowedSpots`: **`3`** if `margin >= 3`, **`2`** if `margin >= -2`, otherwise **`1`** (the run fails on the spot **after** `allowedSpots`)
+  - `showNextStep`: **`true`** if `margin >= 0` (the server sends each visible watcher's `next` position and facing; otherwise `null`)
+- **Action order & outcomes:**
+  - Valid actions are `'up'`, `'down'`, `'left'`, `'right'`, and `'wait'`. An invalid action, wall, out-of-bounds move, or closed game returns an error and uses no turn.
+  - The player moves first. Reaching the exit immediately wins (`WON`) without advancing watchers.
+  - Otherwise all watchers advance one frame. The player is spotted if standing on any watcher's new watched tile or if the player and a guard swapped tiles. At most **one** spot is counted per turn.
+  - The challenge is **`LOST`** if `spotted > allowedSpots` or if `turn` reaches `turnLimit`.
+  - Winning counts as a successful move (`+5` alarm, room cleared, loot added); losing or giving up counts as a failed move (`+25` alarm capped at `100`, same injury and lockdown rules).
+- **View radius:** when `viewRadius` is set (`blackbox`: `2`), `publicView` returns only watchers and watched tiles within that many tiles of the player in both `x` and `y`. In the UI, tiles outside `viewRadius` are darkened while the exit stays visible.
+- **Controls:** click/tap an adjacent tile (or the player's own tile to wait), **arrow keys** or **WASD** to move, **Space** or **Wait (Space)** to wait (Space does not trigger Wait when a non-tile button has focus). Held-key repeats and input while a request is pending are ignored. While waiting for the server response, the player figure previews faded on the target tile; watchers, watched tiles, and counters only update from the server response, and on error or close the last server position is restored.
+
 #### Challenge API (`routes/heistRoutes.js`, `controllers/heistController.js`)
 All heist endpoints require login (`requireAuth`). All `POST` endpoints also require a valid CSRF token (`_csrf` in the request body).
 
 - **`GET /heist/state`**
   - Returns `{ run, map, squad, idleAgents, options, challenge }`.
-  - `challenge` is `null` when no challenge is open, or `{ id, type, agentId, roomId, symbols, length, maxAttempts, revealed, guesses, status, attemptsLeft }` when one is `OPEN`.
+  - Each item in `options` has `{ roomId, cleared, game, odds }`, where `game` is `'CODE'`, `'GRID'`, or `null` (`null` for cleared rooms).
+  - `challenge` is `null` when no challenge is open, or the public view for the open `CODE` or `GRID` challenge (never containing `secret`, routes, or phases).
   - While a challenge is `OPEN`, `options` is `[]`.
 - **`POST /heist/move`** — body: `{ _csrf, agentId, roomId }`
-  - On an uncleared `relay`, `servers`, or `vault` room, creates a `CODE` challenge without modifying the run and returns HTTP `201` with `{ run, squad, map, options: [], challenge }`.
+  - On an uncleared `relay`, `servers`, or `vault` room, creates a `CODE` challenge using the agent's resolved `hack` stat; on an uncleared `cameras`, `atrium`, or `blackbox` room, creates a `GRID` challenge using the agent's resolved `stealth` stat. Both leave the run unchanged and return HTTP `201` with `{ run, squad, map, options: [], challenge }`.
   - If a challenge is already `OPEN` (or on a `23505` conflict), returns HTTP `409` `{ error: "Finish the current challenge first." }`.
   - Other rooms behave as normal moves (returning `{ run, squad, move, map, options }`, plus `result` on lockdown).
 - **`POST /heist/challenge/guess`** — body: `{ _csrf, challengeId, guess }` (`guess` is an array of unique allowed symbols matching `length`)
-  - Locks the user's active run and open challenge (`FOR UPDATE`). Returns `400` on invalid input or guess (without consuming an attempt), `404` if no active run or matching open challenge exists, and `409` on lock timeout (`55P03`).
+  - Returns `400` if the open challenge is not `CODE` or if the guess is invalid (without consuming an attempt), `404` if no active run or matching open challenge exists, and `409` on conflict/lock timeout (`55P03`).
   - While the challenge stays `OPEN`, returns `{ challenge }`.
   - When the guess finishes the challenge (`WON` or `LOST`), closes it with `ended_at`, applies the move outcome in the same transaction, and returns the normal move body plus `challenge` (`{ run, squad, move, map, options, challenge }`, plus `result` on lockdown).
+- **`POST /heist/challenge/action`** — body: `{ _csrf, challengeId, action }` (`'up'`, `'down'`, `'left'`, `'right'`, or `'wait'`)
+  - Returns `400` if the open challenge is not `GRID` or if the action is invalid/blocked (without using a turn), `404` if no active run or matching open challenge exists, and `409` on conflict/lock timeout (`55P03`).
+  - While the challenge stays `OPEN`, returns `{ challenge }`.
+  - When the action finishes the challenge (`WON` or `LOST`), closes it with `ended_at`, applies the move outcome in the same transaction, and returns the normal move body plus `challenge` (and `result` on lockdown).
 - **`POST /heist/challenge/abandon`** — body: `{ _csrf, challengeId }`
-  - Uses the same locking and `400`/`404`/`409` responses.
+  - Works for both `CODE` and `GRID` challenges using the same locking and `400`/`404`/`409` responses.
   - Marks the challenge `LOST` with `ended_at`, applies a failed move in the same transaction, and returns the normal move body plus `challenge` (and `result` on lockdown).
+- **Guarded fast path (`postChallengeGuess` and `postChallengeAction`):**
+  - Moves that leave a challenge `OPEN` skip the explicit transaction: one `db.query` selects the challenge (joined to `heist_runs` requiring `r.user_id`, `r.status = 'ACTIVE'`, and `c.status = 'OPEN'`), validates type and move rules, then runs one guarded `UPDATE ... RETURNING` matching `id`, `status = 'OPEN'`, and the stored `jsonb_array_length(state->'guesses')` (`CODE`) or `(state->>'turn')::int` (`GRID`). If no row is updated, it returns HTTP `409` `{ error: "Heist is busy, try again." }`.
+  - If the move would finish the challenge (`WON` or `LOST`), the handler falls back to the full transaction with `FOR UPDATE`, re-reading and re-applying inside it.
 
 ### Black Market (`/market`)
 Transacted atomically with row locks (`FOR UPDATE`) on item stock, user credits, and inventory.
