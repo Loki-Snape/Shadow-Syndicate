@@ -1,0 +1,166 @@
+<svg
+  class="absolute inset-0 block h-full w-full"
+  viewBox="0 0 1200 900"
+  preserveAspectRatio="xMidYMid slice"
+  aria-hidden="true"
+  focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <defs>
+    <linearGradient id="pgSceneWallGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#070B14" />
+      <stop offset="55%" stop-color="#0B1325" />
+      <stop offset="100%" stop-color="#0E1B33" />
+    </linearGradient>
+    <linearGradient id="pgSceneFloorGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0C172B" />
+      <stop offset="100%" stop-color="#050811" />
+    </linearGradient>
+    <linearGradient id="pgSceneBeamGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF0055" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#FF0055" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FF0055" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="pgSceneCyanScreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F354B" />
+      <stop offset="100%" stop-color="#071B2A" />
+    </linearGradient>
+    <linearGradient id="pgSceneGreenScreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B3326" />
+      <stop offset="100%" stop-color="#071A15" />
+    </linearGradient>
+    <linearGradient id="pgSceneScarletScreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3B1024" />
+      <stop offset="100%" stop-color="#190814" />
+    </linearGradient>
+  </defs>
+
+  <!-- Night security room backdrop -->
+  <rect x="0" y="0" width="1200" height="630" fill="url(#pgSceneWallGrad)" />
+
+  <!-- Subtle architectural wall ribs -->
+  <g stroke="#16243F" stroke-width="2">
+    <line x1="120" y1="0" x2="120" y2="630" />
+    <line x1="1080" y1="0" x2="1080" y2="630" />
+    <line x1="0" y1="180" x2="1200" y2="180" />
+    <line x1="0" y1="600" x2="1200" y2="600" />
+  </g>
+
+  <!-- CCTV monitor wall housing -->
+  <rect x="190" y="186" width="820" height="398" rx="12" fill="#080F1D" stroke="#223556" stroke-width="3" />
+  <rect x="210" y="206" width="780" height="358" rx="6" fill="#060B15" stroke="#162640" stroke-width="2" />
+
+  <!-- Row 1, Monitor 1 (dark) -->
+  <g>
+    <rect x="234" y="228" width="228" height="142" rx="6" fill="#0B1324" stroke="#1E3050" stroke-width="2" />
+    <rect x="246" y="240" width="204" height="118" rx="3" fill="#070C16" />
+    <line x1="258" y1="298" x2="438" y2="298" stroke="#132238" stroke-width="2" />
+    <line x1="348" y1="252" x2="348" y2="346" stroke="#132238" stroke-width="2" />
+    <circle cx="436" cy="252" r="3" fill="#334155" />
+  </g>
+
+  <!-- Row 1, Monitor 2 (lit cyan corridor feed) -->
+  <g>
+    <rect x="486" y="228" width="228" height="142" rx="6" fill="#0E1B31" stroke="#00F0FF" stroke-width="2" stroke-opacity="0.65" />
+    <rect x="498" y="240" width="204" height="118" rx="3" fill="url(#pgSceneCyanScreen)" />
+    <g stroke="#00F0FF" stroke-opacity="0.32" stroke-width="1.5" fill="none">
+      <line x1="498" y1="358" x2="574" y2="288" />
+      <line x1="702" y1="358" x2="626" y2="288" />
+      <rect x="574" y="264" width="52" height="24" />
+      <line x1="518" y1="322" x2="682" y2="322" />
+    </g>
+    <rect x="498" y="240" width="204" height="3" fill="#00F0FF" class="cam-scene-scan" />
+    <rect x="510" y="250" width="28" height="5" rx="2" fill="#00F0FF" opacity="0.7" />
+    <circle cx="688" cy="253" r="4" fill="#FF0055" class="cam-scene-rec-a" />
+  </g>
+
+  <!-- Row 1, Monitor 3 (dark) -->
+  <g>
+    <rect x="738" y="228" width="228" height="142" rx="6" fill="#0B1324" stroke="#1E3050" stroke-width="2" />
+    <rect x="750" y="240" width="204" height="118" rx="3" fill="#070C16" />
+    <rect x="772" y="274" width="60" height="56" fill="none" stroke="#132238" stroke-width="2" />
+    <rect x="862" y="262" width="72" height="68" fill="none" stroke="#132238" stroke-width="2" />
+    <circle cx="940" cy="252" r="3" fill="#334155" />
+  </g>
+
+  <!-- Row 2, Monitor 1 (lit green stealth feed) -->
+  <g>
+    <rect x="234" y="394" width="228" height="142" rx="6" fill="#0C1C1B" stroke="#00FF66" stroke-width="2" stroke-opacity="0.55" />
+    <rect x="246" y="406" width="204" height="118" rx="3" fill="url(#pgSceneGreenScreen)" />
+    <g stroke="#00FF66" stroke-opacity="0.32" stroke-width="1.5" fill="none">
+      <rect x="274" y="430" width="148" height="72" />
+      <line x1="311" y1="430" x2="311" y2="502" />
+      <line x1="348" y1="430" x2="348" y2="502" />
+      <line x1="385" y1="430" x2="385" y2="502" />
+      <line x1="274" y1="466" x2="422" y2="466" />
+    </g>
+    <circle cx="330" cy="448" r="5" fill="#00FF66" opacity="0.85" />
+    <rect x="258" y="416" width="36" height="5" rx="2" fill="#00FF66" opacity="0.6" />
+    <circle cx="436" cy="419" r="4" fill="#00FF66" class="cam-scene-rec-b" />
+  </g>
+
+  <!-- Row 2, Monitor 2 (dark) -->
+  <g>
+    <rect x="486" y="394" width="228" height="142" rx="6" fill="#0B1324" stroke="#1E3050" stroke-width="2" />
+    <rect x="498" y="406" width="204" height="118" rx="3" fill="#070C16" />
+    <line x1="518" y1="465" x2="682" y2="465" stroke="#162640" stroke-width="2" stroke-dasharray="6 8" />
+    <circle cx="688" cy="418" r="3" fill="#334155" />
+  </g>
+
+  <!-- Row 2, Monitor 3 (lit scarlet alert feed) -->
+  <g>
+    <rect x="738" y="394" width="228" height="142" rx="6" fill="#1F101E" stroke="#FF0055" stroke-width="2" stroke-opacity="0.6" />
+    <rect x="750" y="406" width="204" height="118" rx="3" fill="url(#pgSceneScarletScreen)" />
+    <g stroke="#FF0055" stroke-opacity="0.38" stroke-width="1.5" fill="none">
+      <polygon points="852,424 892,498 812,498" />
+      <circle cx="852" cy="468" r="10" />
+    </g>
+    <rect x="762" y="416" width="32" height="5" rx="2" fill="#FF0055" opacity="0.7" />
+    <circle cx="940" cy="419" r="4" fill="#FF0055" class="cam-scene-rec-c" />
+  </g>
+
+  <!-- Console desk ledge beneath monitor wall -->
+  <rect x="148" y="592" width="904" height="38" rx="5" fill="#111E35" stroke="#24385C" stroke-width="2" />
+  <circle cx="200" cy="611" r="4" fill="#00F0FF" class="cam-scene-rec-b" />
+  <circle cx="218" cy="611" r="4" fill="#00FF66" class="cam-scene-rec-a" />
+  <circle cx="236" cy="611" r="4" fill="#FF0055" class="cam-scene-rec-c" />
+  <rect x="860" y="607" width="144" height="8" rx="4" fill="#070B14" />
+  <rect x="860" y="607" width="92" height="8" rx="4" fill="#00F0FF" opacity="0.55" />
+
+  <!-- Floor plane with perspective patrol grid -->
+  <rect x="0" y="630" width="1200" height="270" fill="url(#pgSceneFloorGrad)" />
+  <line x1="0" y1="630" x2="1200" y2="630" stroke="#00F0FF" stroke-width="2" stroke-opacity="0.4" />
+
+  <!-- Perspective vertical grid lines -->
+  <g stroke="#00F0FF" stroke-opacity="0.2" stroke-width="1.5">
+    <line x1="120" y1="630" x2="-240" y2="900" />
+    <line x1="280" y1="630" x2="40" y2="900" />
+    <line x1="440" y1="630" x2="320" y2="900" />
+    <line x1="600" y1="630" x2="600" y2="900" />
+    <line x1="760" y1="630" x2="880" y2="900" />
+    <line x1="920" y1="630" x2="1160" y2="900" />
+    <line x1="1080" y1="630" x2="1440" y2="900" />
+  </g>
+
+  <!-- Perspective horizontal grid lines -->
+  <g stroke="#00F0FF" stroke-width="1.5">
+    <line x1="0" y1="664" x2="1200" y2="664" stroke-opacity="0.14" />
+    <line x1="0" y1="708" x2="1200" y2="708" stroke-opacity="0.18" />
+    <line x1="0" y1="764" x2="1200" y2="764" stroke-opacity="0.22" />
+    <line x1="0" y1="832" x2="1200" y2="832" stroke-opacity="0.26" />
+  </g>
+
+  <!-- Overhead CCTV dome housing & sweeping camera beam -->
+  <g class="cam-scene-beam">
+    <polygon points="600,136 330,900 870,900" fill="url(#pgSceneBeamGrad)" />
+    <line x1="600" y1="136" x2="330" y2="900" stroke="#FF0055" stroke-opacity="0.2" stroke-width="1.5" />
+    <line x1="600" y1="136" x2="870" y2="900" stroke="#FF0055" stroke-opacity="0.2" stroke-width="1.5" />
+  </g>
+
+  <!-- Dome fixture at top center -->
+  <rect x="524" y="0" width="152" height="58" rx="4" fill="#101B30" stroke="#263B5E" stroke-width="2" />
+  <rect x="556" y="58" width="88" height="32" rx="4" fill="#15233D" stroke="#2F4A73" stroke-width="2" />
+  <path d="M558 90 A42 42 0 0 0 642 90 Z" fill="#0A1324" stroke="#334155" stroke-width="2" />
+  <circle cx="600" cy="116" r="10" fill="#070B14" stroke="#FF0055" stroke-width="2.5" />
+  <circle cx="600" cy="116" r="4" fill="#FF0055" class="cam-scene-rec-a" />
+</svg>

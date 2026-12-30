@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { getMap } = require('../game/maps');
 const { resolveHeistMove } = require('../game/heist');
 const { createCodeBreaker } = require('../game/minigames/codebreaker');
+const { createPatrolGrid } = require('../game/minigames/patrolgrid');
 const {
   gameTypeForRoom,
   rngForResult,
@@ -26,9 +27,9 @@ test('gameTypeForRoom returns CODE only for hack rooms in ROOM_SETTINGS', () => 
   assert.equal(gameTypeForRoom(byId.get('vault')), 'CODE');
 
   assert.equal(gameTypeForRoom(byId.get('lobby')), null);
-  assert.equal(gameTypeForRoom(byId.get('cameras')), null);
+  assert.equal(gameTypeForRoom(byId.get('cameras')), 'GRID');
   assert.equal(gameTypeForRoom(byId.get('guardpost')), null);
-  assert.equal(gameTypeForRoom(byId.get('blackbox')), null);
+  assert.equal(gameTypeForRoom(byId.get('blackbox')), 'GRID');
 
   assert.equal(gameTypeForRoom({ id: 'custom_hack', type: 'hack' }), null);
   assert.equal(gameTypeForRoom({ id: '__proto__', type: 'hack' }), null);
@@ -126,4 +127,66 @@ test('toPublicChallenge returns public fields and never leaks secret', () => {
 
   pub.symbols.push('Z');
   assert.equal(row.state.symbols.includes('Z'), false);
+});
+
+test('gameTypeForRoom returns GRID for atrium, cameras, and blackbox', () => {
+  const map = getMap('omnidata');
+  const byId = new Map(map.rooms.map((room) => [room.id, room]));
+
+  assert.equal(gameTypeForRoom(byId.get('atrium')), 'GRID');
+  assert.equal(gameTypeForRoom(byId.get('cameras')), 'GRID');
+  assert.equal(gameTypeForRoom(byId.get('blackbox')), 'GRID');
+
+  assert.equal(gameTypeForRoom({ id: 'custom_stealth', type: 'stealth' }), null);
+  assert.equal(gameTypeForRoom({ id: '__proto__', type: 'stealth' }), null);
+  assert.equal(gameTypeForRoom({ id: 'constructor', type: 'stealth' }), null);
+  assert.equal(gameTypeForRoom({ id: 'atrium', type: 'combat' }), null);
+});
+
+test('toPublicChallenge for GRID hides secret, routes, phases, and guards outside viewRadius', () => {
+  const { secret, state } = createPatrolGrid({
+    roomId: 'blackbox',
+    stat: 12,
+    difficulty: 15,
+    alarm: 0,
+    randomInt: (min) => min,
+  });
+
+  const row = {
+    id: 99,
+    run_id: 7,
+    agent_id: 3,
+    room_id: 'blackbox',
+    type: 'GRID',
+    secret,
+    state: { ...state, secret, phases: [0, 0, 0], frames: [] },
+    status: 'OPEN',
+  };
+
+  const pub = toPublicChallenge(row);
+  assert.equal(pub.id, 99);
+  assert.equal(pub.type, 'GRID');
+  assert.equal(pub.roomId, 'blackbox');
+  assert.equal(pub.agentId, 3);
+  assert.equal(pub.viewRadius, 2);
+  assert.equal(pub.watchers.length, 0);
+  assert.equal('secret' in pub, false);
+  assert.equal('phases' in pub, false);
+  assert.equal('frames' in pub, false);
+  assert.equal('run_id' in pub, false);
+});
+
+test('toPublicChallenge throws on unknown challenge type', () => {
+  assert.throws(
+    () =>
+      toPublicChallenge({
+        id: 1,
+        run_id: 1,
+        agent_id: 1,
+        room_id: 'guardpost',
+        type: 'DUEL',
+        state: {},
+      }),
+    /Unknown challenge type/
+  );
 });

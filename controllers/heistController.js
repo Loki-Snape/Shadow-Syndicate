@@ -4,6 +4,7 @@ const { getMap, neighbors, publicMap } = require('../game/maps');
 const { resolveHeistMove, resolveHeistEnd } = require('../game/heist');
 const { heistRewards } = require('../game/economy');
 const { createCodeBreaker, applyGuess } = require('../game/minigames/codebreaker');
+const { createPatrolGrid, applyAction } = require('../game/minigames/patrolgrid');
 const {
   gameTypeForRoom,
   rngForResult,
@@ -62,6 +63,7 @@ function computeOptions(map, run, squad) {
     return {
       roomId,
       cleared,
+      game: cleared ? null : gameTypeForRoom(room),
       odds,
     };
   });
@@ -607,13 +609,21 @@ exports.postMove = async (req, res) => {
     const targetRoom = map.rooms.find((room) => room.id === roomId);
     const challengeType = !isCleared ? gameTypeForRoom(targetRoom) : null;
 
-    if (challengeType === 'CODE') {
-      const { secret, state } = createCodeBreaker({
-        roomId: targetRoom.id,
-        stat: resolveStats(agent).hack,
-        difficulty: targetRoom.difficulty,
-        alarm: run.alarm,
-      });
+    if (challengeType === 'CODE' || challengeType === 'GRID') {
+      const { secret, state } =
+        challengeType === 'CODE'
+          ? createCodeBreaker({
+              roomId: targetRoom.id,
+              stat: resolveStats(agent).hack,
+              difficulty: targetRoom.difficulty,
+              alarm: run.alarm,
+            })
+          : createPatrolGrid({
+              roomId: targetRoom.id,
+              stat: resolveStats(agent).stealth,
+              difficulty: targetRoom.difficulty,
+              alarm: run.alarm,
+            });
 
       const insertResult = await client.query(
         `INSERT INTO heist_challenges (run_id, agent_id, room_id, type, secret, state, status)
@@ -871,6 +881,56 @@ exports.postChallengeGuess = async (req, res) => {
   let discardClient = false;
 
   try {
+    // Fast path: check and apply the guess without an explicit transaction
+    const fastRead = await db.query(
+      `SELECT c.id, c.run_id, c.agent_id, c.room_id, c.type, c.secret, c.state, c.status, c.created_at, c.ended_at
+       FROM heist_challenges c
+       JOIN heist_runs r ON c.run_id = r.id
+       WHERE c.id = $1 AND r.user_id = $2 AND r.status = 'ACTIVE' AND c.status = 'OPEN'`,
+      [challengeId, userId]
+    );
+
+    if (fastRead.rows.length === 0) {
+      return res.status(404).json({ error: 'Open challenge not found.' });
+    }
+
+    const fastRow = fastRead.rows[0];
+    if (fastRow.type !== 'CODE') {
+      return res.status(400).json({ error: 'This challenge does not accept code guesses.' });
+    }
+
+    const fastGuess = applyGuess({
+      secret: fastRow.secret,
+      state: fastRow.state,
+      guess,
+    });
+
+    if (fastGuess.error) {
+      return res.status(400).json({ error: fastGuess.error });
+    }
+
+    if (fastGuess.state.status === 'OPEN') {
+      const expectedGuesses = Array.isArray(fastRow.state.guesses) ? fastRow.state.guesses.length : 0;
+      const updateResult = await db.query(
+        `UPDATE heist_challenges
+         SET state = $1::jsonb
+         WHERE id = $2
+           AND status = 'OPEN'
+           AND jsonb_array_length(state->'guesses') = $3::int
+         RETURNING id, run_id, agent_id, room_id, type, state, status, created_at, ended_at`,
+        [JSON.stringify(fastGuess.state), fastRow.id, expectedGuesses]
+      );
+
+      if (updateResult.rows.length === 0) {
+        return res.status(409).json({ error: 'Heist is busy, try again.' });
+      }
+
+      return res.json({
+        challenge: toPublicChallenge(updateResult.rows[0]),
+      });
+    }
+
+    // Move would finish the challenge (WON or LOST): lock and re-apply in a transaction
     client = await db.pool.connect();
     await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
 
@@ -904,6 +964,11 @@ exports.postChallengeGuess = async (req, res) => {
     }
 
     const challengeRow = challengeResult.rows[0];
+    if (challengeRow.type !== 'CODE') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This challenge does not accept code guesses.' });
+    }
+
     const guessResult = applyGuess({
       secret: challengeRow.secret,
       state: challengeRow.state,
@@ -970,6 +1035,177 @@ exports.postChallengeGuess = async (req, res) => {
       client = null;
     }
     console.log(`[Heist] challenge guess finished in ${Date.now() - startTime}ms`);
+  }
+};
+
+exports.postChallengeAction = async (req, res) => {
+  const userId = req.session.userId;
+  const challengeId = parsePositiveInt(req.body && req.body.challengeId);
+  const action = req.body && req.body.action;
+
+  if (challengeId === null) {
+    return res.status(400).json({ error: 'A valid challenge ID is required.' });
+  }
+
+  const startTime = Date.now();
+  let client;
+  let discardClient = false;
+
+  try {
+    // Fast path: check and apply the action without an explicit transaction
+    const fastRead = await db.query(
+      `SELECT c.id, c.run_id, c.agent_id, c.room_id, c.type, c.secret, c.state, c.status, c.created_at, c.ended_at
+       FROM heist_challenges c
+       JOIN heist_runs r ON c.run_id = r.id
+       WHERE c.id = $1 AND r.user_id = $2 AND r.status = 'ACTIVE' AND c.status = 'OPEN'`,
+      [challengeId, userId]
+    );
+
+    if (fastRead.rows.length === 0) {
+      return res.status(404).json({ error: 'Open challenge not found.' });
+    }
+
+    const fastRow = fastRead.rows[0];
+    if (fastRow.type !== 'GRID') {
+      return res.status(400).json({ error: 'This challenge does not accept patrol grid actions.' });
+    }
+
+    const fastAction = applyAction({
+      secret: fastRow.secret,
+      state: fastRow.state,
+      action,
+    });
+
+    if (fastAction.error) {
+      return res.status(400).json({ error: fastAction.error });
+    }
+
+    if (fastAction.state.status === 'OPEN') {
+      const expectedTurn = Number(fastRow.state.turn);
+      const updateResult = await db.query(
+        `UPDATE heist_challenges
+         SET state = $1::jsonb
+         WHERE id = $2
+           AND status = 'OPEN'
+           AND (state->>'turn')::int = $3::int
+         RETURNING id, run_id, agent_id, room_id, type, state, status, created_at, ended_at`,
+        [JSON.stringify(fastAction.state), fastRow.id, expectedTurn]
+      );
+
+      if (updateResult.rows.length === 0) {
+        return res.status(409).json({ error: 'Heist is busy, try again.' });
+      }
+
+      return res.json({
+        challenge: toPublicChallenge(updateResult.rows[0]),
+      });
+    }
+
+    // Move would finish the challenge (WON or LOST): lock and re-apply in a transaction
+    client = await db.pool.connect();
+    await client.query("BEGIN; SET LOCAL lock_timeout = '5s'");
+
+    const runResult = await client.query(
+      `SELECT id, user_id, map_id, status, alarm, current_room_id,
+              cleared_room_ids, revealed_room_ids, loot, started_at, ended_at
+       FROM heist_runs
+       WHERE user_id = $1 AND status = 'ACTIVE'
+       FOR UPDATE`,
+      [userId]
+    );
+
+    if (runResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'No active heist found.' });
+    }
+
+    const run = formatRun(runResult.rows[0]);
+
+    const challengeResult = await client.query(
+      `SELECT id, run_id, agent_id, room_id, type, secret, state, status, created_at, ended_at
+       FROM heist_challenges
+       WHERE id = $1 AND run_id = $2 AND status = 'OPEN'
+       FOR UPDATE`,
+      [challengeId, run.id]
+    );
+
+    if (challengeResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Open challenge not found.' });
+    }
+
+    const challengeRow = challengeResult.rows[0];
+    if (challengeRow.type !== 'GRID') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This challenge does not accept patrol grid actions.' });
+    }
+
+    const actionResult = applyAction({
+      secret: challengeRow.secret,
+      state: challengeRow.state,
+      action,
+    });
+
+    if (actionResult.error) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: actionResult.error });
+    }
+
+    if (actionResult.state.status === 'OPEN') {
+      const updateResult = await client.query(
+        `UPDATE heist_challenges
+         SET state = $1::jsonb
+         WHERE id = $2
+         RETURNING id, run_id, agent_id, room_id, type, state, status, created_at, ended_at`,
+        [JSON.stringify(actionResult.state), challengeRow.id]
+      );
+
+      await client.query('COMMIT');
+
+      return res.json({
+        challenge: toPublicChallenge(updateResult.rows[0]),
+      });
+    }
+
+    const finished = await finishChallengeAndMove({
+      client,
+      userId,
+      run,
+      challengeRow,
+      nextState: actionResult.state,
+      finalStatus: actionResult.state.status,
+    });
+
+    if (finished.error) {
+      await client.query('ROLLBACK');
+      return res.status(finished.statusCode).json({ error: finished.error });
+    }
+
+    await client.query('COMMIT');
+
+    return res.json(finished.responseBody);
+  } catch (err) {
+    discardClient = true;
+    if (client) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('Rollback error during challenge action:', rollbackErr);
+      }
+    }
+
+    if (err && err.code === '55P03') {
+      return res.status(409).json({ error: 'Heist is busy, try again.' });
+    }
+
+    console.error('Error processing challenge action:', err);
+    return res.status(500).json({ error: 'Failed to process challenge action.' });
+  } finally {
+    if (client) {
+      client.release(discardClient);
+      client = null;
+    }
+    console.log(`[Heist] challenge action finished in ${Date.now() - startTime}ms`);
   }
 };
 

@@ -9,6 +9,7 @@ router.post('/heist/start', requireAuth, heistController.postStart);
 router.post('/heist/move', requireAuth, heistController.postMove);
 router.post('/heist/extract', requireAuth, heistController.postExtract);
 router.post('/heist/challenge/guess', requireAuth, heistController.postChallengeGuess);
+router.post('/heist/challenge/action', requireAuth, heistController.postChallengeAction);
 router.post('/heist/challenge/abandon', requireAuth, heistController.postChallengeAbandon);
 
 module.exports = router;

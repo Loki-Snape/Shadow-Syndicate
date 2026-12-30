@@ -50,7 +50,7 @@
   let selectedStartIds = new Set();
   let isPending = false;
   let pendingResult = null;
-  let cbFinishedView = null;
+  let finishedChallengeView = null;
   const eventLog = [];
 
   function isChallengeOpen() {
@@ -58,7 +58,26 @@
   }
 
   function isChallengeBlocking() {
-    return isChallengeOpen() || Boolean(cbFinishedView);
+    return isChallengeOpen() || Boolean(finishedChallengeView);
+  }
+
+  function uiForChallengeType(type) {
+    if (type === 'CODE') return window.CodeBreakerUI || null;
+    if (type === 'GRID') return window.PatrolGridUI || null;
+    return null;
+  }
+
+  function closeAllChallengeUis() {
+    if (window.CodeBreakerUI) window.CodeBreakerUI.close();
+    if (window.PatrolGridUI) window.PatrolGridUI.close();
+  }
+
+  function closeOtherChallengeUi(type) {
+    if (type === 'CODE' && window.PatrolGridUI) {
+      window.PatrolGridUI.close();
+    } else if (type === 'GRID' && window.CodeBreakerUI) {
+      window.CodeBreakerUI.close();
+    }
   }
 
   function getChallengeMeta(challenge) {
@@ -78,34 +97,53 @@
   }
 
   function syncChallengeUi() {
-    if (!window.CodeBreakerUI) return;
-
     if (pendingResult) {
-      window.CodeBreakerUI.close();
+      closeAllChallengeUis();
       return;
     }
 
-    if (cbFinishedView) {
-      window.CodeBreakerUI.open({
-        challenge: cbFinishedView.challenge,
-        meta: cbFinishedView.meta,
-        summary: cbFinishedView.summary,
+    if (finishedChallengeView) {
+      const finished = finishedChallengeView.challenge;
+      const ui = uiForChallengeType(finished && finished.type);
+      if (!ui) {
+        closeAllChallengeUis();
+        return;
+      }
+      closeOtherChallengeUi(finished.type);
+      ui.open({
+        challenge: finished,
+        meta: finishedChallengeView.meta,
+        summary: finishedChallengeView.summary,
         onContinue: handleChallengeContinue,
       });
-      window.CodeBreakerUI.setPending(isPending);
+      ui.setPending(isPending);
       return;
     }
 
     if (isChallengeOpen()) {
       const challenge = state.challenge;
+      const ui = uiForChallengeType(challenge.type);
+      if (!ui) {
+        closeAllChallengeUis();
+        return;
+      }
+      closeOtherChallengeUi(challenge.type);
       const meta = getChallengeMeta(challenge);
-      if (window.CodeBreakerUI.isOpen()) {
-        window.CodeBreakerUI.update({
+      if (ui.isOpen()) {
+        ui.update({
           challenge: challenge,
           meta: meta,
         });
+      } else if (challenge.type === 'GRID') {
+        ui.open({
+          challenge: challenge,
+          meta: meta,
+          onAction: submitChallengeAction,
+          onAbandon: submitChallengeAbandon,
+          onContinue: handleChallengeContinue,
+        });
       } else {
-        window.CodeBreakerUI.open({
+        ui.open({
           challenge: challenge,
           meta: meta,
           onSubmit: submitChallengeGuess,
@@ -113,11 +151,11 @@
           onContinue: handleChallengeContinue,
         });
       }
-      window.CodeBreakerUI.setPending(isPending);
+      ui.setPending(isPending);
       return;
     }
 
-    window.CodeBreakerUI.close();
+    closeAllChallengeUis();
   }
 
   function fitShellHeight() {
@@ -578,6 +616,13 @@
         transform: 'translate(' + room.x + ',' + room.y + ')',
       });
 
+      const gameBadge =
+        option && !option.cleared && option.game === 'CODE'
+          ? 'CODE'
+          : option && !option.cleared && option.game === 'GRID'
+            ? 'SNEAK'
+            : null;
+
       const selectedOdds =
         option &&
         option.odds &&
@@ -605,7 +650,9 @@
           formatRoomType(room.type),
           option.cleared ? 'cleared' : 'difficulty ' + room.difficulty + ', loot ' + room.loot + ' CR',
         ];
-        if (selectedOdds !== null) {
+        if (gameBadge) {
+          ariaParts.push(gameBadge);
+        } else if (selectedOdds !== null) {
           ariaParts.push(selectedOdds + '% success odds');
         }
         group.setAttribute('aria-label', ariaParts.join(', '));
@@ -650,8 +697,32 @@
         room.type === 'combat' ? 'C' : '?';
       group.appendChild(glyph);
 
-      // Odds pill above reachable rooms (strictly from server options)
-      if (isReachable && selectedOdds !== null) {
+      // Odds / challenge badge pill above reachable rooms (strictly from server options)
+      if (isReachable && gameBadge) {
+        const badgeStroke = gameBadge === 'SNEAK' ? '#00FF66' : '#00F0FF';
+        const pill = svgEl('rect', {
+          x: -44,
+          y: -84,
+          width: 88,
+          height: 30,
+          rx: 15,
+          fill: '#070B14',
+          stroke: badgeStroke,
+          'stroke-width': 2.5,
+        });
+        const pillText = svgEl('text', {
+          x: 0,
+          y: -63,
+          'text-anchor': 'middle',
+          fill: badgeStroke,
+          'font-family': '"Chakra Petch", sans-serif',
+          'font-size': '16',
+          'font-weight': '700',
+        });
+        pillText.textContent = gameBadge;
+        group.appendChild(pill);
+        group.appendChild(pillText);
+      } else if (isReachable && selectedOdds !== null) {
         const pill = svgEl('rect', {
           x: -41,
           y: -84,
@@ -824,7 +895,7 @@
 
   function renderStartOverlay() {
     const run = state && state.run;
-    if (run || pendingResult || cbFinishedView) {
+    if (run || pendingResult || finishedChallengeView) {
       startOverlayEl.classList.add('hidden');
       startOverlayEl.classList.remove('flex');
       return;
@@ -1014,38 +1085,65 @@
   function handleChallengeFinishedResponse(result, abandoned) {
     const challenge = result.challenge;
     const move = result.move;
+    const isGrid = Boolean(challenge && challenge.type === 'GRID');
     const meta = challenge ? getChallengeMeta(challenge) : { roomName: 'room', agentName: 'Agent', alarm: 0 };
     const nextAlarm = result.run ? Number(result.run.alarm) || 0 : meta.alarm;
+    const injuryNote = move && move.injured ? ' ' + meta.agentName + ' was injured.' : '';
+    const gridLossReason =
+      isGrid && challenge.status === 'LOST' && !abandoned
+        ? (Number(challenge.spotted) > Number(challenge.allowedSpots) ? 'spotted too often' : 'out of time')
+        : null;
 
-    if (abandoned) {
+    if (move && move.lockdown) {
+      addLogEntry(meta.agentName + ' triggered LOCKDOWN at ' + meta.roomName + ' (alarm 100).', 'error');
+    } else if (abandoned) {
       addLogEntry(
-        meta.agentName + ' abandoned ' + meta.roomName + ' (alarm ' + nextAlarm + ').',
+        meta.agentName + ' abandoned ' + (isGrid ? 'patrol at ' : '') + meta.roomName + ' (alarm ' + nextAlarm + ').' + injuryNote,
         move && move.injured ? 'warn' : 'error'
       );
+    } else if (challenge && challenge.status === 'WON') {
+      addLogEntry(
+        meta.agentName + (isGrid ? ' slipped through ' : ' cracked ') + meta.roomName + ' (alarm ' + nextAlarm + ').',
+        'success'
+      );
     } else {
-      logMoveOutcome(move, meta.agentName, meta.roomName, false);
+      const reasonText = isGrid ? (gridLossReason || 'spotted too often') : 'out of attempts';
+      addLogEntry(
+        meta.agentName + ' failed ' + meta.roomName + ' (' + reasonText + ', alarm ' + nextAlarm + ').' + injuryNote,
+        move && move.injured ? 'warn' : 'error'
+      );
     }
 
     if (result.result) {
-      cbFinishedView = null;
+      finishedChallengeView = null;
       pendingResult = result.result;
       applyResponseState(Object.assign({}, result, { challenge: null }));
       return;
     }
 
     let summary = '';
-    if (challenge && challenge.status === 'WON') {
+    if (isGrid) {
+      if (challenge.status === 'WON') {
+        summary = 'Slipped through. ' + meta.roomName + ' cleared (alarm ' + nextAlarm + ').';
+      } else if (abandoned) {
+        summary = 'Abandoned patrol. Alarm rose to ' + nextAlarm + '.';
+      } else if (gridLossReason === 'spotted too often') {
+        summary = 'Spotted too often. Alarm rose to ' + nextAlarm + '.';
+      } else {
+        summary = 'Out of time. Alarm rose to ' + nextAlarm + '.';
+      }
+    } else if (challenge && challenge.status === 'WON') {
       summary = 'Code cracked. ' + meta.roomName + ' cleared (alarm ' + nextAlarm + ').';
     } else if (abandoned) {
       summary = 'Breach abandoned. Alarm rose to ' + nextAlarm + '.';
     } else {
       summary = 'Out of attempts. Alarm rose to ' + nextAlarm + '.';
     }
-    if (move && move.injured) {
-      summary += ' ' + meta.agentName + ' was injured.';
+    if (injuryNote) {
+      summary += injuryNote;
     }
 
-    cbFinishedView = {
+    finishedChallengeView = {
       challenge: challenge,
       meta: {
         roomName: meta.roomName,
@@ -1059,13 +1157,14 @@
   }
 
   async function submitChallengeGuess(guess) {
-    if (isPending || !isChallengeOpen()) return;
+    if (isPending || !isChallengeOpen() || state.challenge.type !== 'CODE') return;
 
     const challengeId = state.challenge.id;
+    const ui = window.CodeBreakerUI;
     isPending = true;
-    if (window.CodeBreakerUI) {
-      window.CodeBreakerUI.setPending(true);
-      window.CodeBreakerUI.setError('');
+    if (ui) {
+      ui.setPending(true);
+      ui.setError('');
     }
     renderHud();
 
@@ -1086,8 +1185,8 @@
       if (result && result.challenge && !result.run) {
         // Still OPEN: update only the challenge panel, never reset run/map/squad
         state.challenge = result.challenge;
-        if (window.CodeBreakerUI) {
-          window.CodeBreakerUI.update({
+        if (ui) {
+          ui.update({
             challenge: result.challenge,
             meta: getChallengeMeta(result.challenge),
           });
@@ -1105,18 +1204,86 @@
         const reloadMsg = reloadErr && reloadErr.message ? reloadErr.message : 'Failed to reload heist state.';
         const combined = message + ' (' + reloadMsg + ')';
         showError(errorEl, combined);
-        if (window.CodeBreakerUI) {
-          window.CodeBreakerUI.setError(combined);
+        if (ui) {
+          ui.setError(combined);
         }
         return;
       }
-      if (window.CodeBreakerUI) {
-        window.CodeBreakerUI.setError(message);
+      const activeUi = isChallengeOpen() ? uiForChallengeType(state.challenge.type) : ui;
+      if (activeUi) {
+        activeUi.setError(message);
       }
     } finally {
       isPending = false;
-      if (window.CodeBreakerUI) {
-        window.CodeBreakerUI.setPending(false);
+      if (ui) {
+        ui.setPending(false);
+      }
+      renderHud();
+      renderSquad();
+    }
+  }
+
+  async function submitChallengeAction(action) {
+    if (isPending || !isChallengeOpen() || state.challenge.type !== 'GRID') return;
+
+    const challengeId = state.challenge.id;
+    const ui = window.PatrolGridUI;
+    isPending = true;
+    if (ui) {
+      ui.setPending(true);
+      ui.setError('');
+    }
+    renderHud();
+
+    try {
+      const result = await fetchJson('/heist/challenge/action', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          _csrf: csrfInput ? csrfInput.value : '',
+          challengeId: challengeId,
+          action: action,
+        }),
+      });
+
+      if (result && result.challenge && !result.run) {
+        // Still OPEN: update only the challenge panel, never reset run/map/squad
+        state.challenge = result.challenge;
+        if (ui) {
+          ui.update({
+            challenge: result.challenge,
+            meta: getChallengeMeta(result.challenge),
+          });
+        }
+        return;
+      }
+
+      handleChallengeFinishedResponse(result, false);
+    } catch (err) {
+      const message = err && err.message ? err.message : 'Failed to submit action.';
+      showError(errorEl, message);
+      try {
+        await loadState();
+      } catch (reloadErr) {
+        const reloadMsg = reloadErr && reloadErr.message ? reloadErr.message : 'Failed to reload heist state.';
+        const combined = message + ' (' + reloadMsg + ')';
+        showError(errorEl, combined);
+        if (ui) {
+          ui.setError(combined);
+        }
+        return;
+      }
+      const activeUi = isChallengeOpen() ? uiForChallengeType(state.challenge.type) : ui;
+      if (activeUi) {
+        activeUi.setError(message);
+      }
+    } finally {
+      isPending = false;
+      if (ui) {
+        ui.setPending(false);
       }
       renderHud();
       renderSquad();
@@ -1127,10 +1294,12 @@
     if (isPending || !isChallengeOpen()) return;
 
     const challengeId = state.challenge.id;
+    const challengeType = state.challenge.type;
+    const ui = uiForChallengeType(challengeType);
     isPending = true;
-    if (window.CodeBreakerUI) {
-      window.CodeBreakerUI.setPending(true);
-      window.CodeBreakerUI.setError('');
+    if (ui) {
+      ui.setPending(true);
+      ui.setError('');
     }
     renderHud();
 
@@ -1157,18 +1326,19 @@
         const reloadMsg = reloadErr && reloadErr.message ? reloadErr.message : 'Failed to reload heist state.';
         const combined = message + ' (' + reloadMsg + ')';
         showError(errorEl, combined);
-        if (window.CodeBreakerUI) {
-          window.CodeBreakerUI.setError(combined);
+        if (ui) {
+          ui.setError(combined);
         }
         return;
       }
-      if (window.CodeBreakerUI) {
-        window.CodeBreakerUI.setError(message);
+      const activeUi = isChallengeOpen() ? uiForChallengeType(state.challenge.type) : ui;
+      if (activeUi) {
+        activeUi.setError(message);
       }
     } finally {
       isPending = false;
-      if (window.CodeBreakerUI) {
-        window.CodeBreakerUI.setPending(false);
+      if (ui) {
+        ui.setPending(false);
       }
       renderHud();
       renderSquad();
@@ -1176,13 +1346,11 @@
   }
 
   function handleChallengeContinue() {
-    cbFinishedView = null;
+    finishedChallengeView = null;
     if (state) {
       state.challenge = null;
     }
-    if (window.CodeBreakerUI) {
-      window.CodeBreakerUI.close();
-    }
+    closeAllChallengeUis();
     render();
   }
 
@@ -1211,7 +1379,7 @@
       });
       selectedStartIds.clear();
       pendingResult = null;
-      cbFinishedView = null;
+      finishedChallengeView = null;
       addLogEntry('Heist started at Service Dock.', 'neutral');
       applyResponseState(data);
     } catch (err) {
@@ -1273,7 +1441,8 @@
       if (move) {
         logMoveOutcome(move, agentLabel, roomLabel, wasCleared);
       } else if (result.challenge) {
-        addLogEntry(agentLabel + ' started a code breaker at ' + roomLabel + '.', 'neutral');
+        const kindLabel = result.challenge.type === 'GRID' ? 'a patrol grid' : 'a code breaker';
+        addLogEntry(agentLabel + ' started ' + kindLabel + ' at ' + roomLabel + '.', 'neutral');
       }
 
       if (result.result) {
