@@ -78,20 +78,156 @@
     return 0;
   }
 
-  function createArrowIcon(facing, color, size) {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 16 16');
-    svg.setAttribute('width', String(size || 12));
-    svg.setAttribute('height', String(size || 12));
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    svg.style.transform = 'rotate(' + facingRotation(facing) + 'deg)';
+  function svgEl(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (key) {
+        el.setAttribute(key, String(attrs[key]));
+      });
+    }
+    return el;
+  }
 
-    const arrow = document.createElementNS(SVG_NS, 'polygon');
-    arrow.setAttribute('points', '3,2 14,8 3,14');
-    arrow.setAttribute('fill', color);
-    svg.appendChild(arrow);
+  function createArrowIcon(facing, color, size) {
+    const svg = svgEl('svg', {
+      viewBox: '0 0 16 16',
+      width: size || 12,
+      height: size || 12,
+      'aria-hidden': 'true',
+      focusable: 'false',
+    });
+    svg.style.transform = 'rotate(' + facingRotation(facing) + 'deg)';
+    svg.appendChild(svgEl('polygon', { points: '3,2 14,8 3,14', fill: color }));
     return svg;
+  }
+
+  function createWallIcon() {
+    const svg = svgEl('svg', {
+      viewBox: '0 0 24 24',
+      class: 'h-3/5 w-3/5',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    });
+    svg.appendChild(svgEl('rect', {
+      x: 2, y: 2, width: 20, height: 20, rx: 2.5,
+      fill: '#334155', stroke: '#64748B', 'stroke-width': 1.5,
+    }));
+    svg.appendChild(svgEl('rect', {
+      x: 5.5, y: 5.5, width: 13, height: 13, rx: 1,
+      fill: '#1E293B',
+    }));
+    svg.appendChild(svgEl('line', {
+      x1: 5.5, y1: 5.5, x2: 18.5, y2: 18.5,
+      stroke: '#475569', 'stroke-width': 1.5,
+    }));
+    svg.appendChild(svgEl('line', {
+      x1: 18.5, y1: 5.5, x2: 5.5, y2: 18.5,
+      stroke: '#475569', 'stroke-width': 1.5,
+    }));
+    return svg;
+  }
+
+  function createGuardIcon(facing) {
+    const svg = svgEl('svg', {
+      viewBox: '0 0 24 24',
+      class: 'h-3/5 w-3/5',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    });
+    svg.style.transform = 'rotate(' + facingRotation(facing) + 'deg)';
+    svg.appendChild(svgEl('rect', {
+      x: 4, y: 6.5, width: 10, height: 11, rx: 5,
+      fill: '#FF4D88',
+    }));
+    svg.appendChild(svgEl('polygon', {
+      points: '14,7 22,12 14,17',
+      fill: '#FF0055',
+    }));
+    svg.appendChild(svgEl('rect', {
+      x: 9, y: 8.8, width: 3.6, height: 6.4, rx: 1.2,
+      fill: '#FFE4EC',
+    }));
+    return svg;
+  }
+
+  function createCameraIcon(facing) {
+    const svg = svgEl('svg', {
+      viewBox: '0 0 24 24',
+      class: 'h-3/5 w-3/5',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    });
+    svg.style.transform = 'rotate(' + facingRotation(facing) + 'deg)';
+    svg.appendChild(svgEl('rect', {
+      x: 2.5, y: 7.5, width: 13.5, height: 9, rx: 2,
+      fill: '#FF4D88',
+    }));
+    svg.appendChild(svgEl('polygon', {
+      points: '16,9.2 21.5,7 21.5,17 16,14.8',
+      fill: '#FF0055',
+    }));
+    svg.appendChild(svgEl('circle', {
+      cx: 6.8, cy: 12, r: 1.7,
+      fill: '#070B14',
+    }));
+    return svg;
+  }
+
+  function createExitContent() {
+    const wrap = document.createElement('span');
+    wrap.className = 'z-10 flex flex-col items-center justify-center gap-0.5';
+    wrap.setAttribute('aria-hidden', 'true');
+
+    const svg = svgEl('svg', {
+      viewBox: '0 0 24 24',
+      class: 'h-5 w-5 sm:h-6 sm:w-6',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    });
+    svg.appendChild(svgEl('rect', {
+      x: 4, y: 2.5, width: 16, height: 19, rx: 1.5,
+      fill: 'none', stroke: '#00FF66', 'stroke-width': 2,
+    }));
+    svg.appendChild(svgEl('path', {
+      d: 'M8 4.8 L15.5 6.8 L15.5 17.2 L8 19.2 Z',
+      fill: '#00FF66', 'fill-opacity': '0.38',
+    }));
+    svg.appendChild(svgEl('circle', {
+      cx: 13.2, cy: 12, r: 1.3,
+      fill: '#00FF66',
+    }));
+    wrap.appendChild(svg);
+
+    const text = document.createElement('span');
+    text.className = 'font-display text-[9px] font-bold leading-none tracking-wider text-[#00FF66]';
+    text.textContent = 'EXIT';
+    wrap.appendChild(text);
+
+    return wrap;
+  }
+
+  function createPlayerDot(faded) {
+    const dot = document.createElement('span');
+    dot.setAttribute('data-pg-player', '1');
+    dot.className = 'z-20 flex h-3/5 w-3/5 items-center justify-center rounded-full bg-[#00F0FF]/15 ring-1 ring-[#00F0FF]/60' + (faded ? ' opacity-50' : '');
+    dot.setAttribute('aria-hidden', 'true');
+
+    const svg = svgEl('svg', {
+      viewBox: '0 0 24 24',
+      class: 'h-4/5 w-4/5',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    });
+    svg.appendChild(svgEl('circle', {
+      cx: 12, cy: 7.5, r: 4,
+      fill: '#00F0FF',
+    }));
+    svg.appendChild(svgEl('path', {
+      d: 'M5 20.5 C5 16.4 8.1 13.5 12 13.5 C15.9 13.5 19 16.4 19 20.5 Z',
+      fill: '#00F0FF',
+    }));
+    dot.appendChild(svg);
+    return dot;
   }
 
   function actionForDelta(dx, dy) {
@@ -190,7 +326,8 @@
           : 'border-2 border-[#00FF66] bg-[#00FF66]/20 text-[#80FFB3]'
       );
     } else if (cell.isWatched) {
-      classes.push('border-[#FF0055]/75 bg-[#FF0055]/25 text-[#FF99BB]');
+      const distBucket = Math.min(3, Math.max(0, Number(cell.watchDist) || 0));
+      classes.push('pg-watched-' + distBucket);
     } else {
       classes.push('border-slate-700/90 bg-[#070B14] text-slate-300');
     }
@@ -205,15 +342,6 @@
     }
 
     return classes.join(' ');
-  }
-
-  function createPlayerDot(faded) {
-    const dot = document.createElement('span');
-    dot.setAttribute('data-pg-player', '1');
-    dot.className = 'z-20 flex h-5 w-5 items-center justify-center rounded-full bg-[#00F0FF] font-display text-[10px] font-bold text-[#070B14]' + (faded ? ' opacity-50' : '');
-    dot.textContent = 'P';
-    dot.setAttribute('aria-hidden', 'true');
-    return dot;
   }
 
   function syncGridInPlace() {
@@ -271,14 +399,18 @@
       })
     );
     const watchers = Array.isArray(currentChallenge.watchers) ? currentChallenge.watchers : [];
-    const watchedSet = new Set();
+    const watchedDist = new Map();
     const watcherByCoord = new Map();
     const nextByCoord = new Map();
 
     watchers.forEach(function (w) {
       watcherByCoord.set(coordKey(w.x, w.y), w);
       (Array.isArray(w.watched) ? w.watched : []).forEach(function (tile) {
-        watchedSet.add(coordKey(tile.x, tile.y));
+        const tk = coordKey(tile.x, tile.y);
+        const dist = Math.abs(tile.x - w.x) + Math.abs(tile.y - w.y);
+        if (!watchedDist.has(tk) || dist < watchedDist.get(tk)) {
+          watchedDist.set(tk, dist);
+        }
       });
       if (w.next && typeof w.next.x === 'number' && typeof w.next.y === 'number') {
         const nk = coordKey(w.next.x, w.next.y);
@@ -302,7 +434,8 @@
         const isRealPlayer = x === serverPlayer.x && y === serverPlayer.y;
         const showPlayerHere = x === displayPlayer.x && y === displayPlayer.y;
         const isExit = x === exit.x && y === exit.y;
-        const isWatched = watchedSet.has(key);
+        const isWatched = watchedDist.has(key);
+        const watchDist = isWatched ? watchedDist.get(key) : null;
         const watcher = watcherByCoord.get(key) || null;
         const nextSteps = nextByCoord.get(key) || [];
         const isInSight = !hasRadius || withinRadius(x, y, serverPlayer.x, serverPlayer.y, viewRadius);
@@ -320,6 +453,7 @@
           isWall: isWall,
           isExit: isExit,
           isWatched: isWatched,
+          watchDist: watchDist,
           isInSight: isInSight,
           isDarkened: isDarkened,
           exitLabel: null,
@@ -337,38 +471,36 @@
           const ghost = document.createElement('span');
           ghost.className = 'pointer-events-none absolute inset-[3px] flex items-end justify-end rounded-sm border border-dashed border-amber-300/85 p-0.5';
           ghost.setAttribute('aria-hidden', 'true');
-          ghost.appendChild(createArrowIcon(nextSteps[0].facing, '#FCD34D', 8));
+          ghost.appendChild(createArrowIcon(nextSteps[0].facing, '#FCD34D', 9));
           btn.appendChild(ghost);
         }
 
         // Tile contents
         if (isWall && !isDarkened) {
-          const mark = document.createElement('span');
-          mark.className = 'font-display text-xs text-slate-500';
-          mark.textContent = '#';
-          mark.setAttribute('aria-hidden', 'true');
-          btn.appendChild(mark);
+          btn.appendChild(createWallIcon());
         } else if (!isDarkened && watcher) {
-          const badge = document.createElement('span');
-          badge.className = 'z-10 flex items-center justify-center gap-0.5 rounded bg-[#070B14]/90 px-1 py-0.5 font-display text-[10px] font-bold leading-none text-[#FF85AD] ring-1 ring-[#FF0055]/70';
-          const letter = document.createElement('span');
-          letter.textContent = watcher.kind === 'guard' ? 'G' : 'C';
-          badge.appendChild(letter);
-          badge.appendChild(createArrowIcon(watcher.facing, '#FF4D88', 9));
-          btn.appendChild(badge);
+          const iconWrap = document.createElement('span');
+          iconWrap.className = 'z-10 flex h-full w-full items-center justify-center';
+          iconWrap.setAttribute('aria-hidden', 'true');
+          iconWrap.appendChild(
+            watcher.kind === 'guard'
+              ? createGuardIcon(watcher.facing)
+              : createCameraIcon(watcher.facing)
+          );
+          btn.appendChild(iconWrap);
         }
 
         if (isExit && !watcher) {
-          const exitLabel = document.createElement('span');
-          exitLabel.className = 'z-10 font-display text-[10px] font-bold tracking-wide text-[#00FF66]' + (showPlayerHere ? ' hidden' : '');
-          exitLabel.textContent = 'EXIT';
-          exitLabel.setAttribute('aria-hidden', 'true');
+          const exitLabel = createExitContent();
+          if (showPlayerHere) {
+            exitLabel.classList.add('hidden');
+          }
           cell.exitLabel = exitLabel;
           btn.appendChild(exitLabel);
         } else if (isExit && watcher) {
           const exitTag = document.createElement('span');
-          exitTag.className = 'pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-[#00FF66]/90 px-0.5 text-[7px] font-bold leading-none text-[#070B14]';
-          exitTag.textContent = 'EX';
+          exitTag.className = 'pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-[#00FF66]/90 px-1 text-[8px] font-bold leading-tight text-[#070B14]';
+          exitTag.textContent = 'EXIT';
           exitTag.setAttribute('aria-hidden', 'true');
           btn.appendChild(exitTag);
         }
@@ -453,19 +585,46 @@
     if (resultBoxEl) {
       if (isChallengeOpen) {
         resultBoxEl.classList.add('hidden');
+        resultBoxEl.classList.remove('flex');
       } else {
         resultBoxEl.classList.remove('hidden');
+        resultBoxEl.classList.add('flex');
         const won = currentChallenge.status === 'WON';
+        let titleText = won ? 'Slipped through' : 'Caught on patrol';
+        let detailText = '';
+
+        if (finishedSummary) {
+          const sepIndex = finishedSummary.indexOf('. ');
+          if (sepIndex > 0) {
+            titleText = finishedSummary.slice(0, sepIndex).trim();
+            detailText = finishedSummary.slice(sepIndex + 2).trim();
+          } else {
+            detailText = finishedSummary.trim();
+          }
+        }
+
+        if (!detailText || detailText.replace(/\.+$/, '').toLowerCase() === titleText.toLowerCase()) {
+          if (won) {
+            detailText = 'Room cleared.';
+          } else if (Number(currentChallenge.spotted) > Number(currentChallenge.allowedSpots)) {
+            titleText = 'Spotted too often';
+            detailText = 'Alarm increased.';
+          } else if (Number(currentChallenge.turn) >= Number(currentChallenge.turnLimit)) {
+            titleText = 'Out of time';
+            detailText = 'Alarm increased.';
+          } else {
+            detailText = 'Alarm increased.';
+          }
+        }
+
         if (resultTitleEl) {
-          resultTitleEl.textContent = won ? 'Slipped through' : 'Caught on patrol';
+          resultTitleEl.textContent = titleText;
           resultTitleEl.className = won
             ? 'font-display text-2xl font-semibold tracking-wide text-[#00FF66]'
             : 'font-display text-2xl font-semibold tracking-wide text-[#FF85AD]';
         }
         if (resultTextEl) {
-          resultTextEl.textContent =
-            finishedSummary ||
-            (won ? 'Slipped through. Room cleared.' : 'Failed stealth run. Alarm increased.');
+          resultTextEl.textContent = detailText;
         }
         if (continueBtn) {
           continueBtn.disabled = isPending;
