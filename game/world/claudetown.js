@@ -29,7 +29,7 @@ const LOCATIONS = [
     status: 'planned',
     href: null,
     x: 300,
-    y: 560,
+    y: 530,
     blurb: 'A quiet suburban home with a cheap deadbolt and loose cash tucked away inside.',
   },
   {

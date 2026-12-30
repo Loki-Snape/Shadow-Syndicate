@@ -21,6 +21,8 @@
   const difficultyEl = document.getElementById('city-loc-difficulty');
   const blurbEl = document.getElementById('city-loc-blurb');
   const actionEl = document.getElementById('city-loc-action');
+  const mapSvg = document.getElementById('city-map-svg');
+  const mapSection = mapSvg ? mapSvg.parentElement : null;
   const markers = Array.from(document.querySelectorAll('[data-location-id]'));
   const listButtons = Array.from(document.querySelectorAll('[data-city-list-btn]'));
 
@@ -119,6 +121,11 @@
         btn.classList.add('border-slate-800', 'bg-[#070B14]', 'text-slate-200');
       }
     });
+
+    if (mapSection && mapSvg && mapSection.scrollWidth > mapSection.clientWidth) {
+      const svgWidth = mapSvg.getBoundingClientRect().width;
+      mapSection.scrollLeft = (loc.x / 1600) * svgWidth - mapSection.clientWidth / 2;
+    }
 
     renderDetail(loc);
   }
