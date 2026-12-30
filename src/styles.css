@@ -261,6 +261,28 @@
   opacity: 1;
 }
 
+@keyframes default-lamp-flicker {
+  0%, 100% {
+    opacity: 0.92;
+  }
+  42% {
+    opacity: 0.88;
+  }
+  45% {
+    opacity: 0.7;
+  }
+  48% {
+    opacity: 0.9;
+  }
+  75% {
+    opacity: 0.84;
+  }
+}
+
+.default-lamp-flicker {
+  animation: default-lamp-flicker 7s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .heist-room-reachable-ring {
     animation: none;
@@ -307,6 +329,11 @@
     animation: none;
     stroke-dasharray: none;
     stroke-opacity: 0.2;
+  }
+
+  .default-lamp-flicker {
+    animation: none;
+    opacity: 0.9;
   }
 }
 

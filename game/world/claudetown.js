@@ -242,6 +242,8 @@ const LOCATIONS = [
   },
 ];
 
+const SCENES = [];
+
 function getLocation(id) {
   if (typeof id !== 'string') {
     return null;
@@ -249,8 +251,17 @@ function getLocation(id) {
   return LOCATIONS.find((location) => location.id === id) || null;
 }
 
+function sceneFor(id) {
+  if (typeof id !== 'string') {
+    return 'default';
+  }
+  return SCENES.includes(id) ? id : 'default';
+}
+
 module.exports = {
   CITY,
   LOCATIONS,
+  SCENES,
   getLocation,
+  sceneFor,
 };

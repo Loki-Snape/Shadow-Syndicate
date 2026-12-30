@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { CITY, LOCATIONS, getLocation } = require('../game/world/claudetown');
+const fs = require('node:fs');
+const path = require('node:path');
+const { CITY, LOCATIONS, SCENES, getLocation, sceneFor } = require('../game/world/claudetown');
 
 test('location ids are unique', () => {
   const ids = LOCATIONS.map((loc) => loc.id);
@@ -45,4 +47,24 @@ test('getLocation returns null for unknown ids and prototype keys', () => {
   assert.equal(getLocation('constructor'), null);
   assert.equal(getLocation(null), null);
   assert.equal(getLocation('omnidata').id, 'omnidata');
+});
+
+test('sceneFor returns default for unknown, unbuilt, and prototype keys', () => {
+  assert.equal(sceneFor('house'), 'default');
+  assert.equal(sceneFor('nope'), 'default');
+  assert.equal(sceneFor('__proto__'), 'default');
+  assert.equal(sceneFor('constructor'), 'default');
+  assert.equal(sceneFor(null), 'default');
+});
+
+test('every name in SCENES has a partial file', () => {
+  const scenesDir = path.join(__dirname, '..', 'views', 'partials', 'scenes');
+  assert.equal(fs.existsSync(path.join(scenesDir, 'default.ejs')), true);
+  for (const name of SCENES) {
+    assert.equal(
+      fs.existsSync(path.join(scenesDir, `${name}.ejs`)),
+      true,
+      `missing scene partial for ${name}`
+    );
+  }
 });

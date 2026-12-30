@@ -80,22 +80,18 @@
 
     if (actionEl) {
       clearNode(actionEl);
-      if (loc.status === 'open' && loc.href) {
+      if (loc.id === 'omnidata' && loc.href) {
         const link = document.createElement('a');
         link.href = loc.href;
         link.className = 'btn-primary block w-full text-center';
         link.textContent = 'Enter';
         actionEl.appendChild(link);
-      } else if (loc.status === 'soon') {
-        const pill = document.createElement('div');
-        pill.className = 'rounded-md border border-[#FF0055]/45 bg-[#FF0055]/10 px-4 py-2.5 text-center text-sm font-medium text-[#FF99BB]';
-        pill.textContent = 'Game coming soon';
-        actionEl.appendChild(pill);
       } else {
-        const pill = document.createElement('div');
-        pill.className = 'rounded-md border border-slate-700 bg-[#070B14] px-4 py-2.5 text-center text-sm font-medium text-slate-300';
-        pill.textContent = 'Opening soon';
-        actionEl.appendChild(pill);
+        const link = document.createElement('a');
+        link.href = '/city/' + encodeURIComponent(loc.id);
+        link.className = 'btn-primary block w-full text-center';
+        link.textContent = 'Visit';
+        actionEl.appendChild(link);
       }
     }
   }

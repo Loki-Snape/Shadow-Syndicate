@@ -1,0 +1,54 @@
+<div
+  id="location-root"
+  class="city-shell relative flex w-full min-w-0 flex-col bg-[#070B14] md:grid md:grid-cols-[minmax(0,1fr)_340px] lg:grid-cols-[minmax(0,1fr)_380px]"
+>
+  <!-- Location scene -->
+  <section class="relative h-[300px] w-full min-w-0 shrink-0 overflow-hidden bg-[#070B14] md:h-full md:min-h-0">
+    <%- include('partials/scenes/' + scene) %>
+  </section>
+
+  <!-- Solid right info panel -->
+  <aside class="flex w-full min-w-0 flex-1 flex-col border-t border-slate-700 bg-[#0E1626] p-5 md:h-full md:min-h-0 md:overflow-y-auto md:border-l md:border-t-0 md:p-6">
+    <div>
+      <a
+        href="/city"
+        class="inline-flex items-center gap-1.5 rounded text-xs font-medium text-[#00F0FF] transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF]"
+      >
+        <span aria-hidden="true">&larr;</span>
+        Back to city
+      </a>
+    </div>
+
+    <header class="mt-5 border-b border-slate-800 pb-4">
+      <h1 class="font-display text-3xl font-bold tracking-wide text-white"><%= location.name %></h1>
+      <p class="mt-1 text-xs text-slate-400"><%= city.name %> · <%= city.state %></p>
+    </header>
+
+    <div class="mt-5 space-y-4">
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div class="rounded-md border border-slate-800 bg-[#070B14] px-3 py-2.5">
+          <p class="text-slate-400">Game</p>
+          <p class="mt-0.5 font-medium text-slate-100"><%= location.game %></p>
+        </div>
+        <div class="rounded-md border border-slate-800 bg-[#070B14] px-3 py-2.5">
+          <p class="text-slate-400">Difficulty</p>
+          <p class="mt-0.5 font-medium text-slate-100"><%= location.difficulty %></p>
+        </div>
+      </div>
+
+      <p class="text-sm leading-relaxed text-slate-300"><%= location.blurb %></p>
+
+      <% if (location.status === 'soon') { %>
+        <div class="rounded-md border border-[#FF0055]/45 bg-[#FF0055]/10 px-4 py-2.5 text-center text-sm font-medium text-[#FF99BB]">
+          Game coming soon
+        </div>
+      <% } else { %>
+        <div class="rounded-md border border-slate-700 bg-[#070B14] px-4 py-2.5 text-center text-sm font-medium text-slate-300">
+          Opening soon
+        </div>
+      <% } %>
+    </div>
+  </aside>
+</div>
+
+<script src="/js/location.js" defer></script>
