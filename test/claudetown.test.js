@@ -17,9 +17,11 @@ test('every location x and y is inside the city viewBox', () => {
   }
 });
 
-test('there are four outposts', () => {
+test('there are four outposts and home/house moved to residential', () => {
   const outposts = LOCATIONS.filter((loc) => loc.kind === 'outpost');
   assert.equal(outposts.length, 4);
+  assert.equal(getLocation('home'), null);
+  assert.equal(getLocation('house'), null);
 });
 
 test('all DUEL entries have status soon', () => {
