@@ -87,6 +87,19 @@ test('GET /city renders with express-ejs-layouts and stubbed db query', async ()
     assert.ok(body.includes('id="city-parks"'), 'response should contain parks');
     assert.ok(body.includes('id="city-filler-buildings"'), 'response should contain filler buildings');
     assert.ok(body.includes('id="city-trees"'), 'response should contain trees');
+    assert.ok(body.includes('id="empty-house-plots"'), 'response should contain empty plots');
+    assert.ok(body.includes('id="city-dynamic-labels"'), 'response should contain dynamic label layer');
+    assert.ok(body.includes('id="city-legend"'), 'response should contain collapsible legend');
+    assert.equal(
+      /<details[^>]*id="city-legend"[^>]*\bopen\b/.test(body),
+      false,
+      'legend must be collapsed by default'
+    );
+    const emptyBlock = body.match(/<g id="empty-house-plots"[\s\S]*?<\/g>\s*<!-- Downtown/);
+    assert.ok(emptyBlock, 'empty plots group should be present');
+    assert.equal(emptyBlock[0].includes('role="button"'), false, 'empty plots must not be clickable');
+    assert.equal(emptyBlock[0].includes('tabindex='), false, 'empty plots must not be focusable');
+    assert.equal(emptyBlock[0].includes('<text'), false, 'empty plots must be unlabelled');
     assert.ok(body.includes('id="city-zoom-in"'), 'response should contain zoom in control');
     assert.ok(body.includes('id="city-zoom-out"'), 'response should contain zoom out control');
     assert.ok(body.includes('id="city-zoom-reset"'), 'response should contain zoom reset control');

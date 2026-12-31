@@ -6,25 +6,26 @@ const {
   generateColoniesAndSlotOrder,
 } = require('./colonies');
 
-const MAP_WIDTH = 4200;
-const MAP_HEIGHT = 3200;
-const CENTER_X = 2100;
-const CENTER_Y = 1600;
+// Compact world (~25% smaller each way than 4200x3200)
+const MAP_WIDTH = 3200;
+const MAP_HEIGHT = 2400;
+const CENTER_X = 1600;
+const CENTER_Y = 1200;
 
-// Offset that keeps Downtown in the middle with its exact relative positions
-const DOWNTOWN_OFFSET_X = 1300;
-const DOWNTOWN_OFFSET_Y = 1150;
+// Offset that keeps Downtown centered with its exact relative positions
+const DOWNTOWN_OFFSET_X = 800;
+const DOWNTOWN_OFFSET_Y = 750;
 
-const ROAD_STROKE = 22;
-const SIDE_STREET_STROKE = 14;
-const TURNING_CIRCLE_R = 26;
+const ROAD_STROKE = 20;
+const SIDE_STREET_STROKE = 12;
+const TURNING_CIRCLE_R = 18;
 
 const RING_ROAD = {
-  left: 1060,
-  right: 3140,
-  top: 920,
-  bottom: 2280,
-  r: 300,
+  left: 940,
+  right: 2260,
+  top: 810,
+  bottom: 1590,
+  r: 200,
 };
 
 function ringCornerPoint(corner, deg) {
@@ -47,41 +48,72 @@ function ringCornerPoint(corner, deg) {
   };
 }
 
-// 10 colonies encircling Downtown (north, south, east, west, and all 4 corners)
-// Total capacity: 128 plots (fits 10 fixed + 75 players + 35 future = 120 houses)
+// Reusable compact block presets (main street + 1 or 2 cross lanes = 12 or 14 plots)
+function sideBlock() {
+  // Compact 10-plot block with 2 cross lanes that clears the EW highway & corner lobes
+  return {
+    mainLen: 560,
+    spinePlotUs: [350],
+    crossLanes: [
+      { u: 236, halfSpan: 138, sides: [-1, 1], plotVs: [-92, 92] },
+      { u: 464, halfSpan: 138, sides: [-1, 1], plotVs: [-92, 92] },
+    ],
+  };
+}
+
+function twoLaneLargeBlock() {
+  // 16-plot corner block with 2 cross lanes
+  return {
+    mainLen: 486,
+    spinePlotUs: [],
+    crossLanes: [
+      { u: 214, halfSpan: 196, sides: [-1, 1], plotVs: [-164, -90, 90, 164] },
+      { u: 416, halfSpan: 192, sides: [-1, 1], plotVs: [-160, -88, 88, 160] },
+    ],
+  };
+}
+
+function oneLaneBlock() {
+  // 12-plot block with 1 cross lane
+  return {
+    mainLen: 410,
+    spinePlotUs: [108, 366],
+    crossLanes: [
+      { u: 236, halfSpan: 206, sides: [-1, 1], plotVs: [-174, -96, 96, 174] },
+    ],
+  };
+}
+
+// 10 compact colony blocks encircling Downtown on all sides and corners
+// Total capacity: 132 plots (fits 10 fixed + 75 players + 35 future = 120 houses)
 const COLONY_SPECS = [
-  { id: 'c-north-w', side: 'north', anchor: { x: 1730, y: 920 }, angle: -98, length: 740, capacity: 12 },
-  { id: 'c-east-n', side: 'east', anchor: { x: 3140, y: 1280 }, angle: -8, length: 740, capacity: 12 },
-  { id: 'c-south-e', side: 'south', anchor: { x: 2470, y: 2280 }, angle: 82, length: 740, capacity: 12 },
-  { id: 'c-west-s', side: 'west', anchor: { x: 1060, y: 1965 }, angle: 174, length: 740, capacity: 12 },
-  { id: 'c-ne', side: 'ne', anchor: ringCornerPoint('ne', -45), angle: -42, length: 860, capacity: 14 },
-  { id: 'c-sw', side: 'sw', anchor: ringCornerPoint('sw', 135), angle: 138, length: 860, capacity: 14 },
-  { id: 'c-nw', side: 'nw', anchor: ringCornerPoint('nw', -135), angle: -138, length: 860, capacity: 14 },
-  { id: 'c-se', side: 'se', anchor: ringCornerPoint('se', 45), angle: 42, length: 860, capacity: 14 },
-  { id: 'c-north-e', side: 'north', anchor: { x: 2470, y: 920 }, angle: -82, length: 740, capacity: 12 },
-  { id: 'c-south-w', side: 'south', anchor: { x: 1730, y: 2280 }, angle: 98, length: 740, capacity: 12 },
+  { id: 'c-north-w', side: 'north', anchor: { x: 1350, y: 810 }, angle: -90, ...oneLaneBlock() },
+  { id: 'c-east-n', side: 'east', anchor: { x: 2260, y: 1030 }, angle: 0, ...sideBlock() },
+  { id: 'c-south-e', side: 'south', anchor: { x: 1850, y: 1590 }, angle: 90, ...oneLaneBlock() },
+  { id: 'c-west-n', side: 'west', anchor: { x: 940, y: 1030 }, angle: 180, ...sideBlock() },
+  { id: 'c-ne', side: 'ne', anchor: ringCornerPoint('ne', -45), angle: -48, ...twoLaneLargeBlock() },
+  { id: 'c-sw', side: 'sw', anchor: ringCornerPoint('sw', 135), angle: 140, ...twoLaneLargeBlock() },
+  { id: 'c-nw', side: 'nw', anchor: ringCornerPoint('nw', -135), angle: -132, ...twoLaneLargeBlock() },
+  { id: 'c-se', side: 'se', anchor: ringCornerPoint('se', 45), angle: 40, ...twoLaneLargeBlock() },
+  { id: 'c-north-e', side: 'north', anchor: { x: 1850, y: 810 }, angle: -90, ...oneLaneBlock() },
+  { id: 'c-south-w', side: 'south', anchor: { x: 1350, y: 1590 }, angle: 90, ...oneLaneBlock() },
 ];
 
 const OUTPOST_POSITIONS = {
-  'outpost-north': { x: 2100, y: 100 },
-  'outpost-south': { x: 2100, y: 3100 },
-  'outpost-west': { x: 100, y: 1600 },
-  'outpost-east': { x: 4100, y: 1600 },
+  'outpost-north': { x: 1600, y: 90 },
+  'outpost-south': { x: 1600, y: 2310 },
+  'outpost-west': { x: 90, y: 1200 },
+  'outpost-east': { x: 3110, y: 1200 },
 };
 
 // Conservative river band covering the full east-west river path + half stroke width
 const RIVER_BOUNDS = {
-  minY: 1680,
-  maxY: 1815,
+  minY: 1290,
+  maxY: 1412,
 };
 
-function streetLocalOffset(u, length, bend, bendCycles) {
-  return bend * Math.sin((u / length) * Math.PI * bendCycles);
-}
-
-function streetLocalSlope(u, length, bend, bendCycles) {
-  const k = (Math.PI * bendCycles) / length;
-  return bend * k * Math.cos(u * k);
+function streetLocalOffset(u, length, bend) {
+  return bend * Math.sin((u / length) * Math.PI);
 }
 
 function localToWorld(anchor, angleDeg, u, v) {
@@ -101,16 +133,6 @@ function normalizeReadableAngle(deg) {
   if (a > 90) a -= 180;
   if (a < -90) a += 180;
   return Number(a.toFixed(1));
-}
-
-function sampleStreetPoints(spec, bend, bendCycles, steps = 16) {
-  const pts = [];
-  for (let i = 0; i <= steps; i += 1) {
-    const u = (spec.length * i) / steps;
-    const v = streetLocalOffset(u, spec.length, bend, bendCycles);
-    pts.push(localToWorld(spec.anchor, spec.angle, u, v));
-  }
-  return pts;
 }
 
 function pointsToSvgPath(points) {
@@ -139,16 +161,15 @@ function buildRingRoadPath() {
 }
 
 function buildRiverPath() {
-  // Extends the exact Downtown river curve smoothly across the full 4200px width
   const dx = DOWNTOWN_OFFSET_X;
   const dy = DOWNTOWN_OFFSET_Y;
   return [
-    `M -40 1755`,
-    `C 460 1730, 880 1795, ${dx - 20} ${dy + 625}`,
+    `M -40 1358`,
+    `C 280 1338, 560 1390, ${dx - 20} ${dy + 625}`,
     `C ${dx + 240} ${dy + 605}, ${dx + 420} ${dy + 645}, ${dx + 620} ${dy + 595}`,
     `C ${dx + 820} ${dy + 545}, ${dx + 1020} ${dy + 615}, ${dx + 1240} ${dy + 590}`,
     `C ${dx + 1410} ${dy + 572}, ${dx + 1510} ${dy + 605}, ${dx + 1620} ${dy + 595}`,
-    `C 3320 1720, 3780 1775, 4240 1745`,
+    `C 2680 1325, 2940 1372, 3240 1350`,
   ].join(' ');
 }
 
@@ -198,23 +219,18 @@ function generateScenery({ cityName, colonies, allPlotPoints, downtown }) {
   const trees = [];
   const fillerBuildings = [];
 
-  const isClearOfAll = (pt, radius, extraHousePad = 24) => {
-    if (pt.x - radius < 60 || pt.x + radius > MAP_WIDTH - 60) return false;
-    if (pt.y - radius < 60 || pt.y + radius > MAP_HEIGHT - 60) return false;
+  const isClearOfAll = (pt, radius, extraHousePad = 14) => {
+    if (pt.x - radius < 50 || pt.x + radius > MAP_WIDTH - 50) return false;
+    if (pt.y - radius < 50 || pt.y + radius > MAP_HEIGHT - 50) return false;
 
-    // River exclusion
-    if (pt.y + radius > RIVER_BOUNDS.minY - 8 && pt.y - radius < RIVER_BOUNDS.maxY + 8) {
+    if (pt.y + radius > RIVER_BOUNDS.minY - 6 && pt.y - radius < RIVER_BOUNDS.maxY + 6) {
       return false;
     }
 
-    // Main north-south and east-west highways
-    if (Math.abs(pt.x - CENTER_X) < radius + 34) return false;
-    if (Math.abs(pt.y - CENTER_Y) < radius + 34) return false;
+    if (Math.abs(pt.x - CENTER_X) < radius + 28) return false;
+    if (Math.abs(pt.y - CENTER_Y) < radius + 28) return false;
+    if (distanceToRingRoad(pt) < radius + 24) return false;
 
-    // Ring road
-    if (distanceToRingRoad(pt) < radius + 30) return false;
-
-    // Downtown core box (keeps downtown clean)
     const inDowntown =
       pt.x > DOWNTOWN_OFFSET_X + 200 &&
       pt.x < DOWNTOWN_OFFSET_X + 1400 &&
@@ -222,96 +238,90 @@ function generateScenery({ cityName, colonies, allPlotPoints, downtown }) {
       pt.y < DOWNTOWN_OFFSET_Y + 810;
     if (inDowntown) return false;
 
-    // Downtown markers & outposts
     for (const loc of downtown) {
-      if (Math.hypot(pt.x - loc.x, pt.y - loc.y) < radius + 68) return false;
+      if (Math.hypot(pt.x - loc.x, pt.y - loc.y) < radius + 58) return false;
     }
 
-    // Colony streets & turning circles
     for (const col of colonies) {
-      if (minDistanceToPolyline(pt, col.streetPoints) < radius + 28) return false;
-      if (Math.hypot(pt.x - col.turningCircle.x, pt.y - col.turningCircle.y) < radius + col.turningCircle.r + 22) {
-        return false;
+      for (const lane of col.lanes) {
+        if (minDistanceToPolyline(pt, lane.points) < radius + 22) return false;
+        for (const tc of lane.turningCircles) {
+          if (Math.hypot(pt.x - tc.x, pt.y - tc.y) < radius + tc.r + 16) return false;
+        }
       }
-      if (Math.hypot(pt.x - col.labelX, pt.y - col.labelY) < radius + 64) return false;
+      if (Math.hypot(pt.x - col.labelX, pt.y - col.labelY) < radius + 52) return false;
     }
 
-    // Reserve all possible colony house plots so scenery never moves when players join
     for (const h of allPlotPoints) {
-      if (Math.hypot(pt.x - h.x, pt.y - h.y) < radius + 34 + extraHousePad) return false;
+      if (Math.hypot(pt.x - h.x, pt.y - h.y) < radius + 28 + extraHousePad) return false;
     }
 
     return true;
   };
 
-  // Curated small park candidates around open city pockets (verified with isClearOfAll)
   const parkSeeds = [
-    { x: 640, y: 1410, rx: 115, ry: 72 },
-    { x: 3560, y: 1960, rx: 115, ry: 72 },
-    { x: 1460, y: 1220, rx: 76, ry: 52 },
-    { x: 2760, y: 1210, rx: 72, ry: 50 },
-    { x: 1350, y: 2040, rx: 84, ry: 56 },
-    { x: 2880, y: 2020, rx: 80, ry: 54 },
-    { x: 2100, y: 470, rx: 95, ry: 60 },
-    { x: 640, y: 2680, rx: 105, ry: 72 },
-    { x: 3560, y: 520, rx: 105, ry: 72 },
-    { x: 3560, y: 2680, rx: 105, ry: 72 },
-    { x: 640, y: 520, rx: 105, ry: 72 },
-    { x: 2100, y: 2740, rx: 95, ry: 56 },
+    { x: 520, y: 1520, rx: 92, ry: 56 },
+    { x: 2680, y: 1520, rx: 92, ry: 56 },
+    { x: 1600, y: 420, rx: 72, ry: 50 },
+    { x: 1600, y: 1980, rx: 72, ry: 50 },
+    { x: 380, y: 1120, rx: 72, ry: 48 },
+    { x: 2820, y: 1120, rx: 72, ry: 48 },
+    { x: 1080, y: 1680, rx: 66, ry: 46 },
+    { x: 2120, y: 1680, rx: 66, ry: 46 },
+    { x: 420, y: 2050, rx: 86, ry: 58 },
+    { x: 2780, y: 2050, rx: 86, ry: 58 },
+    { x: 420, y: 340, rx: 86, ry: 58 },
+    { x: 2780, y: 340, rx: 86, ry: 58 },
   ];
 
   for (const cand of parkSeeds) {
-    const r = Math.max(cand.rx, cand.ry) * 0.72;
-    if (!isClearOfAll(cand, r, 10)) continue;
-    const rot = Number(randRange(rng, -18, 18).toFixed(1));
+    const r = Math.max(cand.rx, cand.ry) * 0.7;
+    if (!isClearOfAll(cand, r, 6)) continue;
     parks.push({
       x: cand.x,
       y: cand.y,
       rx: cand.rx,
       ry: cand.ry,
-      rotation: rot,
+      rotation: Number(randRange(rng, -16, 16).toFixed(1)),
     });
-    const parkTrees = randInt(rng, 4, 7);
+    const parkTrees = randInt(rng, 4, 6);
     for (let t = 0; t < parkTrees; t += 1) {
-      const tx = Number((cand.x + randRange(rng, -cand.rx * 0.55, cand.rx * 0.55)).toFixed(1));
-      const ty = Number((cand.y + randRange(rng, -cand.ry * 0.5, cand.ry * 0.5)).toFixed(1));
       trees.push({
-        x: tx,
-        y: ty,
-        r: Number(randRange(rng, 10, 17).toFixed(1)),
+        x: Number((cand.x + randRange(rng, -cand.rx * 0.52, cand.rx * 0.52)).toFixed(1)),
+        y: Number((cand.y + randRange(rng, -cand.ry * 0.48, cand.ry * 0.48)).toFixed(1)),
+        r: Number(randRange(rng, 8, 14).toFixed(1)),
         shade: randInt(rng, 0, 2),
       });
     }
   }
 
-  // Unlabelled filler buildings around outer districts and empty corners
   let attempts = 0;
-  while (fillerBuildings.length < 78 && attempts < 700) {
+  while (fillerBuildings.length < 64 && attempts < 700) {
     attempts += 1;
     const pt = {
-      x: Math.round(randRange(rng, 140, MAP_WIDTH - 140)),
-      y: Math.round(randRange(rng, 140, MAP_HEIGHT - 140)),
+      x: Math.round(randRange(rng, 110, MAP_WIDTH - 110)),
+      y: Math.round(randRange(rng, 110, MAP_HEIGHT - 110)),
     };
-    const w = Math.round(randRange(rng, 38, 86));
-    const h = Math.round(randRange(rng, 28, 62));
+    const w = Math.round(randRange(rng, 32, 68));
+    const h = Math.round(randRange(rng, 24, 48));
     const rad = Math.hypot(w, h) * 0.52;
-    if (!isClearOfAll(pt, rad, 18)) continue;
+    if (!isClearOfAll(pt, rad, 12)) continue;
 
-    let hitsOther = false;
+    let hits = false;
     for (const p of parks) {
-      if (Math.hypot(pt.x - p.x, pt.y - p.y) < rad + Math.max(p.rx, p.ry) + 12) {
-        hitsOther = true;
+      if (Math.hypot(pt.x - p.x, pt.y - p.y) < rad + Math.max(p.rx, p.ry) + 10) {
+        hits = true;
         break;
       }
     }
-    if (hitsOther) continue;
+    if (hits) continue;
     for (const b of fillerBuildings) {
-      if (Math.hypot(pt.x - b.x, pt.y - b.y) < rad + Math.hypot(b.w, b.h) * 0.5 + 16) {
-        hitsOther = true;
+      if (Math.hypot(pt.x - b.x, pt.y - b.y) < rad + Math.hypot(b.w, b.h) * 0.5 + 12) {
+        hits = true;
         break;
       }
     }
-    if (hitsOther) continue;
+    if (hits) continue;
 
     fillerBuildings.push({
       x: pt.x,
@@ -324,32 +334,26 @@ function generateScenery({ cityName, colonies, allPlotPoints, downtown }) {
     });
   }
 
-  // Scattered trees around the city edges, yards, and between blocks
   let treeAttempts = 0;
-  while (trees.length < 180 && treeAttempts < 900) {
+  while (trees.length < 150 && treeAttempts < 900) {
     treeAttempts += 1;
     const pt = {
-      x: Number(randRange(rng, 100, MAP_WIDTH - 100).toFixed(1)),
-      y: Number(randRange(rng, 100, MAP_HEIGHT - 100).toFixed(1)),
+      x: Number(randRange(rng, 80, MAP_WIDTH - 80).toFixed(1)),
+      y: Number(randRange(rng, 80, MAP_HEIGHT - 80).toFixed(1)),
     };
-    const r = Number(randRange(rng, 8, 16).toFixed(1));
+    const r = Number(randRange(rng, 7, 13).toFixed(1));
     if (!isClearOfAll(pt, r, 4)) continue;
 
     let hitsBuilding = false;
     for (const b of fillerBuildings) {
-      if (Math.hypot(pt.x - b.x, pt.y - b.y) < r + Math.hypot(b.w, b.h) * 0.5 + 8) {
+      if (Math.hypot(pt.x - b.x, pt.y - b.y) < r + Math.hypot(b.w, b.h) * 0.5 + 6) {
         hitsBuilding = true;
         break;
       }
     }
     if (hitsBuilding) continue;
 
-    trees.push({
-      x: pt.x,
-      y: pt.y,
-      r,
-      shade: randInt(rng, 0, 2),
-    });
+    trees.push({ x: pt.x, y: pt.y, r, shade: randInt(rng, 0, 2) });
   }
 
   return { parks, trees, fillerBuildings };
@@ -377,78 +381,143 @@ function computeCityLayout(downtownLocations, houseLocations, cityName = 'Claude
     };
   });
 
-  // Precompute street geometry for every colony
-  const streetGeom = blueprints.map((col) => {
-    const streetPoints = sampleStreetPoints(col, col.bend, col.bendCycles, 16);
-    const startPt = streetPoints[0];
-    const endPt = streetPoints[streetPoints.length - 1];
-    const midIdx = Math.floor(streetPoints.length * 0.5);
-    const midPt = streetPoints[midIdx];
-    const nextPt = streetPoints[Math.min(streetPoints.length - 1, midIdx + 1)];
-    const midAngleDeg = (Math.atan2(nextPt.y - midPt.y, nextPt.x - midPt.x) * 180) / Math.PI;
-    const endAngleRad = (col.angle * Math.PI) / 180;
-    const labelAnchor = {
-      x: Number((endPt.x + Math.cos(endAngleRad) * 76).toFixed(1)),
-      y: Number((endPt.y + Math.sin(endAngleRad) * 76).toFixed(1)),
-    };
-
-    return {
-      streetPoints,
-      streetPath: pointsToSvgPath(streetPoints),
-      startPt,
-      turningCircle: { x: endPt.x, y: endPt.y, r: TURNING_CIRCLE_R },
-      streetLabel: {
-        x: midPt.x,
-        y: midPt.y,
-        angle: normalizeReadableAngle(midAngleDeg),
+  // Precompute geometry for every colony (main street + 1 or 2 cross lanes, turning circles)
+  const colonyGeoms = blueprints.map((col) => {
+    const lanes = [];
+    const mainSteps = 12;
+    const mainPoints = [];
+    for (let i = 0; i <= mainSteps; i += 1) {
+      const u = (col.mainLen * i) / mainSteps;
+      const v = streetLocalOffset(u, col.mainLen, col.bend);
+      mainPoints.push(localToWorld(col.anchor, col.angle, u, v));
+    }
+    const mainEnd = mainPoints[mainPoints.length - 1];
+    lanes.push({
+      index: 0,
+      kind: 'main',
+      connectsTo: 'ring',
+      points: mainPoints,
+      path: pointsToSvgPath(mainPoints),
+      turningCircles: [{ x: mainEnd.x, y: mainEnd.y, r: TURNING_CIRCLE_R }],
+      labelAnchor: {
+        x: mainPoints[Math.floor(mainSteps * 0.5)].x,
+        y: mainPoints[Math.floor(mainSteps * 0.5)].y,
+        angle: normalizeReadableAngle(col.angle),
       },
-      labelX: labelAnchor.x,
-      labelY: labelAnchor.y,
-    };
+    });
+
+    // Cross lanes attach directly to the main street point at u
+    col.crossLanes.forEach((laneSpec, idx) => {
+      const junctionV = streetLocalOffset(laneSpec.u, col.mainLen, col.bend);
+      const pts = [];
+      const steps = 8;
+      for (let i = 0; i <= steps; i += 1) {
+        const v = -laneSpec.halfSpan + (laneSpec.halfSpan * 2 * i) / steps;
+        pts.push(localToWorld(col.anchor, col.angle, laneSpec.u, junctionV + v));
+      }
+      const pStart = pts[0];
+      const pEnd = pts[pts.length - 1];
+      const midPt = pts[Math.floor(steps * 0.5)];
+      lanes.push({
+        index: idx + 1,
+        kind: 'cross',
+        connectsTo: 0,
+        junction: localToWorld(col.anchor, col.angle, laneSpec.u, junctionV),
+        points: pts,
+        path: pointsToSvgPath(pts),
+        turningCircles: [
+          { x: pStart.x, y: pStart.y, r: TURNING_CIRCLE_R - 2 },
+          { x: pEnd.x, y: pEnd.y, r: TURNING_CIRCLE_R - 2 },
+        ],
+        labelAnchor: {
+          x: midPt.x,
+          y: midPt.y,
+          angle: normalizeReadableAngle(col.angle + 90),
+        },
+      });
+    });
+
+    const endRad = (col.angle * Math.PI) / 180;
+    const labelX = Number((mainEnd.x + Math.cos(endRad) * 58).toFixed(1));
+    const labelY = Number((mainEnd.y + Math.sin(endRad) * 58).toFixed(1));
+
+    return { lanes, labelX, labelY };
   });
 
-  // Assign houses deterministically to shuffled colony plots across all sides
+  // Compute every plot's world coordinates & default shape/rotation
+  const plotWorldByColony = blueprints.map((col) =>
+    col.plots.map((plot) => {
+      const pos = localToWorld(col.anchor, col.angle, plot.u, plot.v);
+      return {
+        plotKey: `${col.id}-p${plot.localIdx}`,
+        colonyIndex: col.index,
+        colony: col.name,
+        side: col.side,
+        localIdx: plot.localIdx,
+        laneIndex: plot.laneIndex,
+        x: pos.x,
+        y: pos.y,
+        rotation: Number((col.angle + plot.localFacingDeg).toFixed(1)),
+        scale: plot.scale,
+        shape: plot.shape,
+      };
+    })
+  );
+
+  // Track occupied slots deterministically using prefix-stable slotOrder
+  const occupiedKeys = new Set();
   const assignedPerColony = blueprints.map(() => []);
   const placedHouses = housesInput.map((house, index) => {
     const slot = slotOrder[index];
     if (!slot) {
       throw new Error(`No available colony plot for house index ${index}`);
     }
-    const col = blueprints[slot.colonyIndex];
-    const plot = col.plots[slot.plotIndex];
-    const curveV = streetLocalOffset(plot.u, col.length, col.bend, col.bendCycles);
-    const slope = streetLocalSlope(plot.u, col.length, col.bend, col.bendCycles);
-    const tangentDeg = (Math.atan(slope) * 180) / Math.PI;
-    const pos = localToWorld(col.anchor, col.angle, plot.u, curveV + plot.vOffset);
-
-    // Orient house so its front faces the street
-    const facingDeg =
-      col.angle + tangentDeg + (plot.side === -1 ? 180 : 0) + plot.angleJitter;
+    const worldPlot = plotWorldByColony[slot.colonyIndex][slot.plotIndex];
+    occupiedKeys.add(worldPlot.plotKey);
 
     const entry = {
       ...house,
-      x: pos.x,
-      y: pos.y,
-      colonyIndex: col.index,
-      colony: col.name,
-      side: col.side,
-      rotation: Number(facingDeg.toFixed(1)),
-      scale: plot.scale,
-      shape: plot.shape,
+      x: worldPlot.x,
+      y: worldPlot.y,
+      colonyIndex: worldPlot.colonyIndex,
+      colony: worldPlot.colony,
+      side: worldPlot.side,
+      laneIndex: worldPlot.laneIndex,
+      rotation: worldPlot.rotation,
+      scale: worldPlot.scale,
+      shape: worldPlot.shape,
+      plotKey: worldPlot.plotKey,
       street: null,
     };
-    assignedPerColony[col.index].push(entry);
+    assignedPerColony[slot.colonyIndex].push(entry);
     return entry;
   });
 
+  // Collect ALL unoccupied plots (dim, unlabelled, non-clickable houses)
+  const emptyPlots = [];
+  for (const colPlots of plotWorldByColony) {
+    for (const p of colPlots) {
+      if (!occupiedKeys.has(p.plotKey)) {
+        emptyPlots.push(p);
+      }
+    }
+  }
+
+  // Reveal street names ONLY for colonies with > 5 occupied houses
   const colonies = blueprints.map((col, idx) => {
     const members = assignedPerColony[idx];
-    const hasStreetName = members.length > 5;
-    const geom = streetGeom[idx];
+    const hasStreetNames = members.length > 5;
+    const geom = colonyGeoms[idx];
 
-    if (hasStreetName) {
+    const lanes = geom.lanes.map((lane, lIdx) => ({
+      ...lane,
+      name: hasStreetNames ? col.streetNames[lIdx] || col.streetNames[0] : null,
+    }));
+
+    if (hasStreetNames) {
       for (const h of members) {
-        h.street = col.streetName;
+        const lane = lanes[h.laneIndex] || lanes[0];
+        h.street = lane.name;
       }
     }
 
@@ -460,27 +529,18 @@ function computeCityLayout(downtownLocations, houseLocations, cityName = 'Claude
       capacity: col.capacity,
       houseCount: members.length,
       angle: col.angle,
-      length: col.length,
       anchor: { ...col.anchor },
       connectsTo: 'ring',
-      streetPoints: geom.streetPoints,
-      streetPath: geom.streetPath,
-      turningCircle: geom.turningCircle,
-      streetName: hasStreetName ? col.streetName : null,
-      streetLabel: geom.streetLabel,
+      lanes,
+      streetName: hasStreetNames ? col.streetNames[0] : null,
+      streetLabel: lanes[0].labelAnchor,
+      namedStreets: hasStreetNames ? lanes.map((l) => l.name) : [],
       labelX: geom.labelX,
       labelY: geom.labelY,
     };
   });
 
-  const allPlotPoints = [];
-  for (const col of blueprints) {
-    for (const plot of col.plots) {
-      const curveV = streetLocalOffset(plot.u, col.length, col.bend, col.bendCycles);
-      allPlotPoints.push(localToWorld(col.anchor, col.angle, plot.u, curveV + plot.vOffset));
-    }
-  }
-
+  const allPlotPoints = plotWorldByColony.flat();
   const scenery = generateScenery({
     cityName,
     colonies,
@@ -498,6 +558,7 @@ function computeCityLayout(downtownLocations, houseLocations, cityName = 'Claude
     outposts: { ...OUTPOST_POSITIONS },
     downtown,
     houses: placedHouses,
+    emptyPlots,
     colonies,
     scenery,
     roadStroke: ROAD_STROKE,

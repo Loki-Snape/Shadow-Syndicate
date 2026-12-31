@@ -3,8 +3,8 @@
   const dataEl = document.getElementById('city-locations-data');
   if (!root || !dataEl) return;
 
-  let world = { width: 4200, height: 3200 };
-  let center = { x: 2100, y: 1600 };
+  let world = { width: 3200, height: 2400 };
+  let center = { x: 1600, y: 1200 };
   let allLocations = [];
 
   try {
@@ -57,16 +57,31 @@
   const zoomResetBtn = document.getElementById('city-zoom-reset');
   const markers = Array.from(document.querySelectorAll('[data-location-id]'));
   const listButtons = Array.from(document.querySelectorAll('[data-city-list-btn]'));
+  const labelNodes = Array.from(document.querySelectorAll('.map-label'));
 
-  const MIN_VIEW_W = 680;
-  const MAX_VIEW_W = Math.max(world.width, 3600);
-  const DEFAULT_VIEW_W = 2100;
-  const FOCUS_HOUSE_W = 1280;
-  const FOCUS_DOWNTOWN_W = 1850;
-  const HOUSE_LABEL_THRESHOLD_W = 1950;
+  // Opening zoom shows Ring Road (1320px wide) + nearest colonies with >= 28px house icons at 1280px screen
+  const MIN_VIEW_W = 540;
+  const MAX_VIEW_W = Math.max(world.width, 3200);
+  const DEFAULT_VIEW_W = 1560;
+  const FOCUS_HOUSE_W = 980;
+  const FOCUS_DOWNTOWN_W = 1400;
   const DRAG_THRESHOLD_PX = 6;
 
   const view = { cx: center.x, cy: center.y, w: DEFAULT_VIEW_W };
+  let selectedId = null;
+
+  const labelEntries = labelNodes.map(function (el) {
+    return {
+      el: el,
+      kind: el.getAttribute('data-label-kind') || 'house',
+      id: el.getAttribute('data-label-id') || '',
+      x: parseFloat(el.getAttribute('data-label-x')) || 0,
+      y: parseFloat(el.getAttribute('data-label-y')) || 0,
+      offsetY: parseFloat(el.getAttribute('data-label-offset-y')) || 0,
+      angle: parseFloat(el.getAttribute('data-label-angle')) || 0,
+      chars: parseInt(el.getAttribute('data-label-chars'), 10) || 8,
+    };
+  });
 
   function fitShellHeight() {
     const nav = document.querySelector('nav');
@@ -75,38 +90,111 @@
     applyViewBox();
   }
 
-  function svgAspect() {
-    if (!mapSvg) return 16 / 10;
+  function svgRect() {
+    if (!mapSvg) return { left: 0, top: 0, width: 900, height: 640 };
     const rect = mapSvg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return 16 / 10;
-    return rect.width / rect.height;
+    if (rect.width <= 0 || rect.height <= 0) {
+      return { left: 0, top: 0, width: 900, height: 640 };
+    }
+    return rect;
   }
 
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
   }
 
+  function rectsOverlap(a, b, pad) {
+    return (
+      a.left - pad < b.right &&
+      a.right + pad > b.left &&
+      a.top - pad < b.bottom &&
+      a.bottom + pad > b.top
+    );
+  }
+
+  function updateDynamicLabels(vx, vy, vw, vh, rect) {
+    const worldPerPx = vw / rect.width;
+    const pxPerWorld = rect.width / vw;
+    // Scale labels inversely with zoom so on-screen font size stays >= 12px/13px
+    const labelScale = clamp(worldPerPx, 0.9, 2.8);
+
+    const priorityOf = function (entry) {
+      if (entry.id && entry.id === selectedId) return 0;
+      if (entry.kind === 'colony') return 1;
+      if (entry.kind === 'downtown') return 2;
+      if (entry.kind === 'house') return 3;
+      return 4;
+    };
+
+    const sorted = labelEntries.slice().sort(function (a, b) {
+      return priorityOf(a) - priorityOf(b);
+    });
+
+    const accepted = [];
+
+    sorted.forEach(function (entry) {
+      // Position label in world coordinates, shifted vertically in screen px so it never overlaps its icon
+      const sx = (entry.x - vx) * pxPerWorld;
+      const sy = (entry.y - vy) * pxPerWorld + entry.offsetY;
+
+      if (sx < -140 || sx > rect.width + 140 || sy < -60 || sy > rect.height + 60) {
+        entry.el.classList.add('label-collided');
+        return;
+      }
+
+      const charW = entry.kind === 'colony' ? 8.3 : entry.kind === 'street' ? 6.8 : 7.2;
+      const boxW = Math.max(52, entry.chars * charW + (entry.kind === 'colony' || entry.kind === 'street' ? 24 : 8));
+      const boxH = entry.kind === 'colony' ? 24 : 18;
+      const box = {
+        left: sx - boxW / 2,
+        right: sx + boxW / 2,
+        top: sy - boxH / 2,
+        bottom: sy + boxH / 2,
+      };
+
+      const collides = accepted.some(function (other) {
+        return rectsOverlap(box, other, 3);
+      });
+
+      if (collides) {
+        entry.el.classList.add('label-collided');
+        return;
+      }
+
+      accepted.push(box);
+      entry.el.classList.remove('label-collided');
+
+      const wy = vy + sy / pxPerWorld;
+      const rotatePart = entry.angle ? ' rotate(' + entry.angle + ')' : '';
+      entry.el.setAttribute(
+        'transform',
+        'translate(' + entry.x.toFixed(1) + ',' + wy.toFixed(1) + ')' + rotatePart + ' scale(' + labelScale.toFixed(3) + ')'
+      );
+    });
+  }
+
   function applyViewBox() {
     if (!mapSvg) return;
-    const aspect = svgAspect();
+    const rect = svgRect();
+    const aspect = rect.width / rect.height;
     view.w = clamp(view.w, MIN_VIEW_W, MAX_VIEW_W);
     const h = view.w / aspect;
 
-    const minCx = Math.min(world.width / 2, view.w / 2 - 120);
-    const maxCx = Math.max(world.width / 2, world.width - view.w / 2 + 120);
-    const minCy = Math.min(world.height / 2, h / 2 - 120);
-    const maxCy = Math.max(world.height / 2, world.height - h / 2 + 120);
+    const minCx = Math.min(world.width / 2, view.w / 2 - 100);
+    const maxCx = Math.max(world.width / 2, world.width - view.w / 2 + 100);
+    const minCy = Math.min(world.height / 2, h / 2 - 100);
+    const maxCy = Math.max(world.height / 2, world.height - h / 2 + 100);
 
     view.cx = clamp(view.cx, minCx, maxCx);
     view.cy = clamp(view.cy, minCy, maxCy);
 
-    const x = view.cx - view.w / 2;
-    const y = view.cy - h / 2;
+    const vx = view.cx - view.w / 2;
+    const vy = view.cy - h / 2;
     mapSvg.setAttribute(
       'viewBox',
-      x.toFixed(1) + ' ' + y.toFixed(1) + ' ' + view.w.toFixed(1) + ' ' + h.toFixed(1)
+      vx.toFixed(1) + ' ' + vy.toFixed(1) + ' ' + view.w.toFixed(1) + ' ' + h.toFixed(1)
     );
-    mapSvg.classList.toggle('show-house-labels', view.w <= HOUSE_LABEL_THRESHOLD_W);
+    updateDynamicLabels(vx, vy, view.w, h, rect);
   }
 
   function zoomAt(factor, clientX, clientY) {
@@ -243,6 +331,7 @@
   function selectLocation(id, shouldFocus, forceZoom) {
     const loc = byId.get(id);
     if (!loc) return;
+    selectedId = id;
 
     markers.forEach(function (marker) {
       const active = marker.getAttribute('data-location-id') === id;
@@ -263,6 +352,8 @@
 
     if (shouldFocus) {
       focusOnLocation(loc, forceZoom);
+    } else {
+      applyViewBox();
     }
 
     renderDetail(loc);
@@ -363,7 +454,6 @@
         dragStart = null;
         pinchState = null;
         if (didDrag) {
-          // Keep didDrag true through the imminent click event, then clear it
           window.setTimeout(function () {
             didDrag = false;
           }, 0);
@@ -374,7 +464,6 @@
     mapSvg.addEventListener('pointerup', endPointer);
     mapSvg.addEventListener('pointercancel', endPointer);
 
-    // Suppress marker click immediately after a pan/pinch drag
     mapSvg.addEventListener(
       'click',
       function (event) {

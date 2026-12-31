@@ -119,59 +119,72 @@ function shuffle(items, rng) {
 }
 
 /**
- * Generates deterministic plot blueprints for the given colony definitions
- * and a prefix-stable slotOrder that spreads early houses across different
- * sides of the city (round-robin across colonies in shuffled per-round order).
+ * Generates deterministic colony block blueprints (main street + 1 or 2 cross lanes),
+ * all plots facing their lane, and a prefix-stable round-robin slotOrder that spreads
+ * early houses across all sides of the city.
  */
 function generateColoniesAndSlotOrder(colonySpecs, cityName = 'Claude Town') {
   const seed = String(cityName || 'Claude Town');
   const rootRng = createRng(hashSeed(`${seed}:city-pools`));
   const namePool = shuffle(COLONY_NAMES, rootRng);
   const streetPool = shuffle(STREET_NAMES, rootRng);
+  let streetCursor = 0;
 
   const colonies = colonySpecs.map((spec, colonyIndex) => {
     const rng = createRng(hashSeed(`${seed}:colony:${colonyIndex}`));
     const name = namePool[colonyIndex % namePool.length];
-    const streetName = streetPool[colonyIndex % streetPool.length];
+    const streetCount = 1 + spec.crossLanes.length;
+    const streetNames = streetPool.slice(streetCursor, streetCursor + streetCount);
+    streetCursor += streetCount;
+
     const bend = Number(
-      ((rng() < 0.5 ? -1 : 1) * randRange(rng, 18, 34)).toFixed(1)
+      ((rng() < 0.5 ? -1 : 1) * randRange(rng, 10, 20)).toFixed(1)
     );
-    const bendCycles = rng() < 0.55 ? 1 : 1.35;
 
-    const perSide = Math.ceil(spec.capacity / 2);
     const plots = [];
+    const addPlot = (localU, localV, baseFacingDeg, laneIndex) => {
+      const jitterAlong = randRange(rng, -5, 5);
+      const distJitter = randRange(rng, -3, 4);
+      const rad = (baseFacingDeg * Math.PI) / 180;
+      const alongX = -Math.sin(rad);
+      const alongY = Math.cos(rad);
+      const outX = -Math.cos(rad);
+      const outY = -Math.sin(rad);
+      const angleJitter = Number(randRange(rng, -4, 4).toFixed(1));
+      const scale = Number(randRange(rng, 0.94, 1.08).toFixed(2));
+      const shape = HOUSE_SHAPES[randInt(rng, 0, HOUSE_SHAPES.length - 1)];
 
-    for (let sideIdx = 0; sideIdx < 2; sideIdx += 1) {
-      const side = sideIdx === 0 ? -1 : 1;
-      const sideCount =
-        sideIdx === 0 ? perSide : spec.capacity - perSide;
-      const uMin = 132;
-      const uMax = spec.length - 82;
-      const baseStep = sideCount > 1 ? (uMax - uMin) / (sideCount - 1) : 0;
+      plots.push({
+        localIdx: plots.length,
+        u: Number((localU + alongX * jitterAlong + outX * distJitter).toFixed(1)),
+        v: Number((localV + alongY * jitterAlong + outY * distJitter).toFixed(1)),
+        localFacingDeg: Number((baseFacingDeg + angleJitter).toFixed(1)),
+        laneIndex,
+        scale,
+        shape,
+      });
+    };
 
-      for (let i = 0; i < sideCount; i += 1) {
-        // Small uneven gaps along the street while guaranteeing non-overlap
-        const jitterU = sideCount > 1 && i > 0 && i < sideCount - 1
-          ? randRange(rng, -9, 9)
-          : 0;
-        const u = Number((uMin + i * baseStep + jitterU).toFixed(1));
-        const distJitter = randRange(rng, -4, 7);
-        const vOffset = side * (66 + distJitter);
-        const angleJitter = Number(randRange(rng, -4, 4).toFixed(1));
-        const scale = Number(randRange(rng, 0.9, 1.08).toFixed(2));
-        const shape = HOUSE_SHAPES[randInt(rng, 0, HOUSE_SHAPES.length - 1)];
-
-        plots.push({
-          localIdx: plots.length,
-          u,
-          side,
-          vOffset: Number(vOffset.toFixed(1)),
-          angleJitter,
-          scale,
-          shape,
-        });
+    // Spine plots (if any) facing the main street
+    if (Array.isArray(spec.spinePlotUs)) {
+      for (const u of spec.spinePlotUs) {
+        addPlot(u, -58, 90, 0);
+        addPlot(u, 58, -90, 0);
       }
     }
+
+    // Cross-lane plots facing each cross lane (creating compact town blocks)
+    spec.crossLanes.forEach((lane, laneIdx) => {
+      const laneNumber = laneIdx + 1;
+      for (const v of lane.plotVs) {
+        if (lane.sides.includes(-1)) {
+          addPlot(lane.u - 58, v, 0, laneNumber);
+        }
+        if (lane.sides.includes(1)) {
+          addPlot(lane.u + 58, v, 180, laneNumber);
+        }
+      }
+    });
 
     const plotOrder = shuffle(
       plots.map((p) => p.localIdx),
@@ -183,13 +196,13 @@ function generateColoniesAndSlotOrder(colonySpecs, cityName = 'Claude Town') {
       id: spec.id,
       side: spec.side,
       name,
-      streetName,
+      streetNames,
       anchor: spec.anchor,
       angle: spec.angle,
-      length: spec.length,
-      capacity: spec.capacity,
+      mainLen: spec.mainLen,
+      crossLanes: spec.crossLanes,
       bend,
-      bendCycles,
+      capacity: plots.length,
       plots,
       plotOrder,
     };
