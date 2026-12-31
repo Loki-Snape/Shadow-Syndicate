@@ -5,6 +5,7 @@ const {
   HOME_HOUSE,
   ORDINARY_HOUSES,
   AI_HOUSES,
+  FIXED_HOUSES,
   mapPlayerHouses,
   buildResidentialLocations,
   getResidentialLocation,
@@ -50,7 +51,7 @@ test('has 5 AI houses marked with [AI], status soon, and DUEL engine', () => {
   }
 });
 
-test('mapPlayerHouses excludes current user, caps at 74, and outputs no extra fields', () => {
+test('mapPlayerHouses includes current user as Your House, caps at 75, and outputs no extra fields', () => {
   const rows = [];
   for (let i = 1; i <= 90; i += 1) {
     rows.push({
@@ -64,17 +65,15 @@ test('mapPlayerHouses excludes current user, caps at 74, and outputs no extra fi
   }
 
   const mapped = mapPlayerHouses(rows, 5);
-  assert.equal(MAX_PLAYER_HOUSES, 74);
-  assert.equal(mapped.length, 74);
-  assert.equal(
-    mapped.some((h) => h.id === 'player-5'),
-    false,
-    'current user must be excluded'
-  );
+  assert.equal(MAX_PLAYER_HOUSES, 75);
+  assert.equal(mapped.length, 75);
   assert.equal(mapped[0].id, 'player-1');
   assert.equal(mapped[0].name, 'runner_1');
   assert.equal(mapped[3].id, 'player-4');
-  assert.equal(mapped[4].id, 'player-6');
+  assert.equal(mapped[4].id, 'home');
+  assert.equal(mapped[4].name, 'Your House');
+  assert.equal(mapped[4].kind, 'home');
+  assert.equal(mapped[5].id, 'player-6');
 
   const expectedKeys = [
     'blurb',
@@ -89,14 +88,26 @@ test('mapPlayerHouses excludes current user, caps at 74, and outputs no extra fi
   ];
   for (const house of mapped) {
     assert.deepEqual(Object.keys(house).sort(), expectedKeys);
-    assert.equal(house.kind, 'player-house');
-    assert.equal(house.status, 'soon');
-    assert.equal(house.href, null);
     assert.equal('email' in house, false);
     assert.equal('password_hash' in house, false);
     assert.equal('credits' in house, false);
     assert.equal('extra_field' in house, false);
   }
+});
+
+test('mapPlayerHouses appends signed-in user beyond first 75 without moving anyone', () => {
+  const rows = [];
+  for (let i = 1; i <= 85; i += 1) {
+    rows.push({ id: i, username: `runner_${i}` });
+  }
+
+  const mapped = mapPlayerHouses(rows, 82);
+  assert.equal(mapped.length, 76);
+  assert.equal(mapped[0].id, 'player-1');
+  assert.equal(mapped[74].id, 'player-75');
+  assert.equal(mapped[75].id, 'home');
+  assert.equal(mapped[75].name, 'Your House');
+  assert.equal(mapped[75].kind, 'home');
 });
 
 test('mapPlayerHouses handles string currentUserId and invalid rows safely', () => {
@@ -110,34 +121,36 @@ test('mapPlayerHouses handles string currentUserId and invalid rows safely', () 
   ];
 
   const mapped = mapPlayerHouses(rows, '11');
-  assert.equal(mapped.length, 1);
-  assert.equal(mapped[0].id, 'player-12');
-  assert.equal(mapped[0].name, 'other_user');
+  assert.equal(mapped.length, 2);
+  assert.equal(mapped[0].id, 'home');
+  assert.equal(mapped[0].name, 'Your House');
+  assert.equal(mapped[1].id, 'player-12');
+  assert.equal(mapped[1].name, 'other_user');
   assert.deepEqual(mapPlayerHouses(null, 1), []);
 });
 
-test('buildResidentialLocations returns home, ordinary, AI, then player houses', () => {
+test('buildResidentialLocations returns 10 fixed houses then players with no extra home entry', () => {
   const list = buildResidentialLocations(
     [
-      { id: 2, username: 'alice' },
       { id: 1, username: 'self' },
+      { id: 2, username: 'alice' },
       { id: 3, username: 'bob' },
     ],
     1
   );
 
-  assert.equal(list[0].id, HOME_HOUSE.id);
+  assert.equal(FIXED_HOUSES.length, 10);
   assert.deepEqual(
-    list.slice(1, 6).map((h) => h.id),
+    list.slice(0, 5).map((h) => h.id),
     ['house-1', 'house-2', 'house-3', 'house-4', 'house-5']
   );
   assert.deepEqual(
-    list.slice(6, 11).map((h) => h.id),
+    list.slice(5, 10).map((h) => h.id),
     ['ai-1', 'ai-2', 'ai-3', 'ai-4', 'ai-5']
   );
   assert.deepEqual(
-    list.slice(11).map((h) => h.id),
-    ['player-2', 'player-3']
+    list.slice(10).map((h) => h.id),
+    [HOME_HOUSE.id, 'player-2', 'player-3']
   );
 });
 

@@ -1,5 +1,4 @@
-const MAX_PLAYER_HOUSES = 74;
-const HOUSES_PER_ROW = 10;
+const MAX_PLAYER_HOUSES = 75;
 const MAX_MAP_LABEL_LENGTH = 16;
 
 const HOME_HOUSE = {
@@ -130,7 +129,28 @@ const AI_HOUSES = [
   },
 ];
 
+const FIXED_HOUSES = [...ORDINARY_HOUSES, ...AI_HOUSES];
 const STATIC_RESIDENTIAL = [HOME_HOUSE, ...ORDINARY_HOUSES, ...AI_HOUSES];
+
+function formatPlayerHouse(row, isOwn) {
+  if (isOwn) {
+    return {
+      ...HOME_HOUSE,
+    };
+  }
+  const userId = Number(row.id);
+  return {
+    id: `player-${userId}`,
+    name: row.username,
+    kind: 'player-house',
+    game: 'Break-In',
+    engine: 'DUEL',
+    difficulty: 'Varies',
+    status: 'soon',
+    href: null,
+    blurb: 'Another registered player’s residence in Claude Town.',
+  };
+}
 
 function mapPlayerHouses(rows, currentUserId) {
   if (!Array.isArray(rows)) {
@@ -145,10 +165,10 @@ function mapPlayerHouses(rows, currentUserId) {
   const currentId = hasCurrentUser ? Number(currentUserId) : null;
 
   const houses = [];
+  let includedCurrent = false;
+  let extraCurrentRow = null;
+
   for (const row of rows) {
-    if (houses.length >= MAX_PLAYER_HOUSES) {
-      break;
-    }
     if (!row || typeof row !== 'object') {
       continue;
     }
@@ -157,36 +177,30 @@ function mapPlayerHouses(rows, currentUserId) {
     if (!Number.isInteger(userId) || userId <= 0) {
       continue;
     }
-    if (currentId !== null && userId === currentId) {
-      continue;
-    }
     if (typeof row.username !== 'string' || row.username.trim().length === 0) {
       continue;
     }
 
-    houses.push({
-      id: `player-${userId}`,
-      name: row.username,
-      kind: 'player-house',
-      game: 'Break-In',
-      engine: 'DUEL',
-      difficulty: 'Varies',
-      status: 'soon',
-      href: null,
-      blurb: 'Another registered player’s residence in Claude Town.',
-    });
+    const isOwn = currentId !== null && userId === currentId;
+
+    if (houses.length < MAX_PLAYER_HOUSES) {
+      if (isOwn) includedCurrent = true;
+      houses.push(formatPlayerHouse(row, isOwn));
+    } else if (isOwn && !includedCurrent && !extraCurrentRow) {
+      // Signed-in user beyond the first 75: keep them without shifting anyone
+      extraCurrentRow = row;
+    }
+  }
+
+  if (extraCurrentRow) {
+    houses.push(formatPlayerHouse(extraCurrentRow, true));
   }
 
   return houses;
 }
 
 function buildResidentialLocations(playerRows, currentUserId) {
-  return [
-    HOME_HOUSE,
-    ...ORDINARY_HOUSES,
-    ...AI_HOUSES,
-    ...mapPlayerHouses(playerRows, currentUserId),
-  ];
+  return [...FIXED_HOUSES, ...mapPlayerHouses(playerRows, currentUserId)];
 }
 
 function getResidentialLocation(id) {
@@ -215,11 +229,11 @@ function houseMapLabel(loc, maxLength = MAX_MAP_LABEL_LENGTH) {
 
 module.exports = {
   MAX_PLAYER_HOUSES,
-  HOUSES_PER_ROW,
   MAX_MAP_LABEL_LENGTH,
   HOME_HOUSE,
   ORDINARY_HOUSES,
   AI_HOUSES,
+  FIXED_HOUSES,
   STATIC_RESIDENTIAL,
   mapPlayerHouses,
   buildResidentialLocations,

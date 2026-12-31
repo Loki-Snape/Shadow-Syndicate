@@ -339,6 +339,7 @@
 
 #cb-overlay.hidden,
 #pg-overlay.hidden,
-#pg-result.hidden {
+#pg-result.hidden,
+#city-loc-neighbourhood.hidden {
   display: none;
 }

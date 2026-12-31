@@ -37,6 +37,9 @@
   const statusEl = document.getElementById('city-loc-status');
   const gameEl = document.getElementById('city-loc-game');
   const difficultyEl = document.getElementById('city-loc-difficulty');
+  const neighbourhoodEl = document.getElementById('city-loc-neighbourhood');
+  const colonyEl = document.getElementById('city-loc-colony');
+  const streetEl = document.getElementById('city-loc-street');
   const blurbEl = document.getElementById('city-loc-blurb');
   const actionEl = document.getElementById('city-loc-action');
   const mapPanel = document.getElementById('city-map-panel');
@@ -95,6 +98,17 @@
     }
     if (gameEl) gameEl.textContent = loc.game;
     if (difficultyEl) difficultyEl.textContent = loc.difficulty;
+    if (neighbourhoodEl) {
+      if (loc.colony) {
+        neighbourhoodEl.classList.remove('hidden');
+        if (colonyEl) colonyEl.textContent = loc.colony;
+        if (streetEl) streetEl.textContent = loc.street || '—';
+      } else {
+        neighbourhoodEl.classList.add('hidden');
+        if (colonyEl) colonyEl.textContent = '';
+        if (streetEl) streetEl.textContent = '';
+      }
+    }
     if (blurbEl) blurbEl.textContent = loc.blurb;
 
     if (statusEl) {
