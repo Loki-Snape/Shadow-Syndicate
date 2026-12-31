@@ -10,6 +10,7 @@ const expressLayouts = require('express-ejs-layouts');
 const { CITY, LOCATIONS } = require('../game/world/claudetown');
 const { buildResidentialLocations, houseMapLabel } = require('../game/world/residential');
 const { computeCityLayout } = require('../game/world/mapLayout');
+const { buildRoadGraph } = require('../game/world/roadGraph');
 const {
   PROC_LANDMARK_R,
   minDistToPolyline,
@@ -486,6 +487,7 @@ test('city-map.ejs renders a procedural city cleanly', async () => {
   const html = await ejs.renderFile(templatePath, {
     city: { name: 'Neon Bay', state: 'CPP State', country: 'PERN United' },
     cityLayout: layout,
+    roadGraph: buildRoadGraph(layout),
     houseMapLabel,
   });
   assert.ok(html.includes('city-downtown-blocks'));

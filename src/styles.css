@@ -211,35 +211,6 @@
   }
 }
 
-@keyframes city-car-flow {
-  from {
-    stroke-dashoffset: 640;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-.city-car-east {
-  stroke-dasharray: 26 294;
-  animation: city-car-flow 9s linear infinite;
-}
-
-.city-car-west {
-  stroke-dasharray: 22 298;
-  animation: city-car-flow 11s linear infinite reverse;
-}
-
-.city-car-south {
-  stroke-dasharray: 24 296;
-  animation: city-car-flow 10s linear infinite;
-}
-
-.city-car-north {
-  stroke-dasharray: 20 300;
-  animation: city-car-flow 12s linear infinite reverse;
-}
-
 .city-marker {
   cursor: pointer;
   outline: none;
@@ -329,15 +300,6 @@
   .cam-scene-scan {
     animation: none;
     opacity: 0.25;
-  }
-
-  .city-car-east,
-  .city-car-west,
-  .city-car-south,
-  .city-car-north {
-    animation: none;
-    stroke-dasharray: none;
-    stroke-opacity: 0.2;
   }
 
   .default-lamp-flicker {
