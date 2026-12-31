@@ -1,17 +1,21 @@
+<%
+  const dx = cityLayout.downtownOffset.x;
+  const dy = cityLayout.downtownOffset.y;
+%>
 <div
   id="city-root"
   class="city-shell relative flex w-full min-w-0 flex-col bg-[#070B14] md:grid md:grid-cols-[minmax(0,1fr)_340px] lg:grid-cols-[minmax(0,1fr)_380px]"
 >
-  <!-- Unified Claude Town SVG map (Downtown + Housing) -->
+  <!-- Zoomable & pannable Claude Town SVG map -->
   <section
     id="city-map-panel"
-    class="relative max-h-[60dvh] w-full min-w-0 overflow-auto bg-[#070B14] md:h-full md:max-h-none md:min-h-0 md:overflow-x-hidden md:overflow-y-auto"
+    class="relative h-[58dvh] min-h-[340px] w-full min-w-0 overflow-hidden bg-[#070B14] md:h-full md:min-h-0"
   >
     <svg
       id="city-map-svg"
-      class="block h-auto w-[960px] max-w-none md:w-full md:max-w-full"
-      viewBox="0 0 <%= cityLayout.viewBox.width %> <%= cityLayout.viewBox.height %>"
-      preserveAspectRatio="xMidYMin meet"
+      class="block h-full w-full cursor-grab select-none touch-none active:cursor-grabbing"
+      viewBox="1000 800 2200 1600"
+      preserveAspectRatio="xMidYMid meet"
       role="group"
       aria-label="<%= city.name %> map"
       xmlns="http://www.w3.org/2000/svg"
@@ -25,10 +29,73 @@
       </defs>
 
       <!-- Night ground -->
-      <rect x="0" y="0" width="<%= cityLayout.viewBox.width %>" height="<%= cityLayout.viewBox.height %>" fill="#070B14" />
+      <rect x="-200" y="-200" width="<%= cityLayout.viewBox.width + 400 %>" height="<%= cityLayout.viewBox.height + 400 %>" fill="#070B14" />
 
-      <!-- Dim city blocks (decorative urban footprint) -->
-      <g fill="#0D1628" stroke="#14223B" stroke-width="1.5">
+      <!-- Small parks -->
+      <g id="city-parks" aria-hidden="true">
+        <% cityLayout.scenery.parks.forEach((park) => { %>
+          <g transform="translate(<%= park.x %>,<%= park.y %>) rotate(<%= park.rotation %>)">
+            <ellipse
+              cx="0"
+              cy="0"
+              rx="<%= park.rx %>"
+              ry="<%= park.ry %>"
+              fill="#0A1E1B"
+              stroke="#143A30"
+              stroke-width="2"
+            />
+            <path
+              d="M <%= -park.rx * 0.65 %> 0 Q 0 <%= -park.ry * 0.25 %> <%= park.rx * 0.65 %> 0"
+              fill="none"
+              stroke="#18322E"
+              stroke-width="5"
+              stroke-linecap="round"
+            />
+          </g>
+        <% }) %>
+      </g>
+
+      <!-- Unlabelled filler buildings around outer districts -->
+      <g id="city-filler-buildings" aria-hidden="true">
+        <% cityLayout.scenery.fillerBuildings.forEach((b) => { %>
+          <g transform="translate(<%= b.x %>,<%= b.y %>) rotate(<%= b.rotation %>)">
+            <rect
+              x="<%= -b.w / 2 %>"
+              y="<%= -b.h / 2 %>"
+              width="<%= b.w %>"
+              height="<%= b.h %>"
+              rx="4"
+              fill="#0D1628"
+              stroke="#14223B"
+              stroke-width="1.4"
+            />
+            <% if (b.hasWindow) {
+              const winColor = b.windowTone === 'cyan' ? '#00F0FF' : b.windowTone === 'green' ? '#00FF66' : '#1E3A5F';
+              const winOp = b.windowTone === 'slate' ? '0.6' : '0.32';
+            %>
+              <rect
+                x="<%= -b.w * 0.26 %>"
+                y="<%= -b.h * 0.16 %>"
+                width="10"
+                height="4"
+                fill="<%= winColor %>"
+                opacity="<%= winOp %>"
+              />
+              <rect
+                x="<%= b.w * 0.08 %>"
+                y="<%= b.h * 0.1 %>"
+                width="8"
+                height="4"
+                fill="#1E3A5F"
+                opacity="0.5"
+              />
+            <% } %>
+          </g>
+        <% }) %>
+      </g>
+
+      <!-- Dim Downtown blocks (shifted to center) -->
+      <g fill="#0D1628" stroke="#14223B" stroke-width="1.5" transform="translate(<%= dx %>,<%= dy %>)">
         <rect x="150" y="100" width="110" height="75" rx="4" />
         <rect x="370" y="105" width="120" height="65" rx="4" />
         <rect x="615" y="105" width="125" height="60" rx="4" />
@@ -57,8 +124,8 @@
         <rect x="1410" y="690" width="95" height="105" rx="4" />
       </g>
 
-      <!-- Tiny dim lit window clusters inside decorative blocks -->
-      <g opacity="0.45">
+      <!-- Tiny dim lit window clusters inside Downtown blocks -->
+      <g opacity="0.45" transform="translate(<%= dx %>,<%= dy %>)">
         <rect x="172" y="122" width="10" height="4" fill="#1E3A5F" />
         <rect x="196" y="138" width="10" height="4" fill="#00F0FF" opacity="0.4" />
         <rect x="405" y="125" width="12" height="4" fill="#1E3A5F" />
@@ -78,22 +145,22 @@
         <rect x="1438" y="726" width="10" height="4" fill="#1E3A5F" />
       </g>
 
-      <!-- River running east-west beneath the bridges -->
-      <g>
+      <!-- River running east-west across the full city -->
+      <g aria-hidden="true">
         <path
-          d="M-20 625 C 240 605, 420 645, 620 595 C 820 545, 1020 615, 1240 590 C 1410 572, 1510 605, 1620 595"
+          d="<%= cityLayout.riverPath %>"
           fill="none"
           stroke="#15324E"
           stroke-width="64"
         />
         <path
-          d="M-20 625 C 240 605, 420 645, 620 595 C 820 545, 1020 615, 1240 590 C 1410 572, 1510 605, 1620 595"
+          d="<%= cityLayout.riverPath %>"
           fill="none"
           stroke="url(#cityRiverGrad)"
           stroke-width="54"
         />
         <path
-          d="M-20 625 C 240 605, 420 645, 620 595 C 820 545, 1020 615, 1240 590 C 1410 572, 1510 605, 1620 595"
+          d="<%= cityLayout.riverPath %>"
           fill="none"
           stroke="#00F0FF"
           stroke-opacity="0.14"
@@ -102,108 +169,138 @@
         />
       </g>
 
-      <!-- District road network + connectors to housing area -->
-      <g fill="none" stroke="#182740" stroke-width="<%= cityLayout.housingArea.roadStroke %>" stroke-linecap="round" stroke-linejoin="round">
-        <!-- Main east-west boulevard -->
-        <line x1="0" y1="450" x2="1600" y2="450" />
-        <!-- Main north-south avenue reaching South Outpost -->
-        <line x1="<%= cityLayout.housingArea.centralRoadX %>" y1="0" x2="<%= cityLayout.housingArea.centralRoadX %>" y2="<%= cityLayout.southOutpost.y %>" />
-        <!-- Northern avenue -->
-        <path d="M300 240 L1050 240 L1300 220" />
-        <!-- Southern avenue -->
-        <path d="M300 560 L420 740 L800 690 L1070 710 L1330 700" />
-        <!-- Vertical connectors & bridges -->
-        <line x1="300" y1="240" x2="300" y2="560" />
-        <line x1="550" y1="240" x2="550" y2="450" />
-        <line x1="1050" y1="240" x2="1070" y2="710" />
-        <line x1="1300" y1="220" x2="1330" y2="700" />
-        <!-- Connectors joining Downtown to the housing collector road -->
-        <line x1="420" y1="740" x2="420" y2="<%= cityLayout.housingArea.collectorY %>" />
-        <line x1="1070" y1="710" x2="1070" y2="<%= cityLayout.housingArea.collectorY %>" />
-        <line x1="1330" y1="700" x2="1330" y2="<%= cityLayout.housingArea.collectorY %>" />
-        <!-- Housing collector boulevard -->
-        <line x1="<%= cityLayout.housingArea.collectorX1 %>" y1="<%= cityLayout.housingArea.collectorY %>" x2="<%= cityLayout.housingArea.collectorX2 %>" y2="<%= cityLayout.housingArea.collectorY %>" />
+      <!-- Connected road network: main highways, ring road, downtown links -->
+      <g fill="none" stroke="#182740" stroke-width="<%= cityLayout.roadStroke %>" stroke-linecap="round" stroke-linejoin="round">
+        <!-- Main east-west highway from West Outpost to East Outpost -->
+        <line x1="<%= cityLayout.outposts['outpost-west'].x %>" y1="<%= cityLayout.center.y %>" x2="<%= cityLayout.outposts['outpost-east'].x %>" y2="<%= cityLayout.center.y %>" />
+        <!-- Main north-south highway from North Outpost to South Outpost -->
+        <line x1="<%= cityLayout.center.x %>" y1="<%= cityLayout.outposts['outpost-north'].y %>" x2="<%= cityLayout.center.x %>" y2="<%= cityLayout.outposts['outpost-south'].y %>" />
+        <!-- Closed Ring Road around Downtown -->
+        <path d="<%= cityLayout.ringRoad.path %>" />
+        <!-- Downtown avenues joined to the Ring Road -->
+        <path d="M <%= dx + 300 %> <%= dy + 240 %> L <%= dx + 1050 %> <%= dy + 240 %> L <%= dx + 1300 %> <%= dy + 220 %>" />
+        <path d="M <%= dx + 300 %> <%= dy + 560 %> L <%= dx + 420 %> <%= dy + 740 %> L <%= dx + 800 %> <%= dy + 690 %> L <%= dx + 1070 %> <%= dy + 710 %> L <%= dx + 1330 %> <%= dy + 700 %>" />
+        <line x1="<%= dx + 300 %>" y1="<%= cityLayout.ringRoad.top %>" x2="<%= dx + 300 %>" y2="<%= dy + 560 %>" />
+        <line x1="<%= dx + 550 %>" y1="<%= dy + 240 %>" x2="<%= dx + 550 %>" y2="<%= dy + 450 %>" />
+        <line x1="<%= dx + 1050 %>" y1="<%= dy + 240 %>" x2="<%= dx + 1070 %>" y2="<%= dy + 710 %>" />
+        <line x1="<%= dx + 1300 %>" y1="<%= cityLayout.ringRoad.top %>" x2="<%= dx + 1330 %>" y2="<%= cityLayout.ringRoad.bottom %>" />
+        <line x1="<%= dx + 420 %>" y1="<%= dy + 740 %>" x2="<%= dx + 420 %>" y2="<%= cityLayout.ringRoad.bottom %>" />
       </g>
 
       <!-- Subtle road centerlines -->
       <g fill="none" stroke="#2B4269" stroke-width="2" stroke-dasharray="12 14">
-        <line x1="0" y1="450" x2="1600" y2="450" />
-        <line x1="<%= cityLayout.housingArea.centralRoadX %>" y1="0" x2="<%= cityLayout.housingArea.centralRoadX %>" y2="<%= cityLayout.southOutpost.y %>" />
-        <path d="M300 240 L1050 240 L1300 220" />
-        <path d="M300 560 L420 740 L800 690 L1070 710 L1330 700" />
-        <line x1="300" y1="240" x2="300" y2="560" />
-        <line x1="550" y1="240" x2="550" y2="450" />
-        <line x1="1050" y1="240" x2="1070" y2="710" />
-        <line x1="1300" y1="220" x2="1330" y2="700" />
-        <line x1="420" y1="740" x2="420" y2="<%= cityLayout.housingArea.collectorY %>" />
-        <line x1="1070" y1="710" x2="1070" y2="<%= cityLayout.housingArea.collectorY %>" />
-        <line x1="1330" y1="700" x2="1330" y2="<%= cityLayout.housingArea.collectorY %>" />
-        <line x1="<%= cityLayout.housingArea.collectorX1 %>" y1="<%= cityLayout.housingArea.collectorY %>" x2="<%= cityLayout.housingArea.collectorX2 %>" y2="<%= cityLayout.housingArea.collectorY %>" />
+        <line x1="<%= cityLayout.outposts['outpost-west'].x %>" y1="<%= cityLayout.center.y %>" x2="<%= cityLayout.outposts['outpost-east'].x %>" y2="<%= cityLayout.center.y %>" />
+        <line x1="<%= cityLayout.center.x %>" y1="<%= cityLayout.outposts['outpost-north'].y %>" x2="<%= cityLayout.center.x %>" y2="<%= cityLayout.outposts['outpost-south'].y %>" />
+        <path d="<%= cityLayout.ringRoad.path %>" />
+        <path d="M <%= dx + 300 %> <%= dy + 240 %> L <%= dx + 1050 %> <%= dy + 240 %> L <%= dx + 1300 %> <%= dy + 220 %>" />
+        <path d="M <%= dx + 300 %> <%= dy + 560 %> L <%= dx + 420 %> <%= dy + 740 %> L <%= dx + 800 %> <%= dy + 690 %> L <%= dx + 1070 %> <%= dy + 710 %> L <%= dx + 1330 %> <%= dy + 700 %>" />
+        <line x1="<%= dx + 300 %>" y1="<%= cityLayout.ringRoad.top %>" x2="<%= dx + 300 %>" y2="<%= dy + 560 %>" />
+        <line x1="<%= dx + 550 %>" y1="<%= dy + 240 %>" x2="<%= dx + 550 %>" y2="<%= dy + 450 %>" />
+        <line x1="<%= dx + 1050 %>" y1="<%= dy + 240 %>" x2="<%= dx + 1070 %>" y2="<%= dy + 710 %>" />
+        <line x1="<%= dx + 1300 %>" y1="<%= cityLayout.ringRoad.top %>" x2="<%= dx + 1330 %>" y2="<%= cityLayout.ringRoad.bottom %>" />
+        <line x1="<%= dx + 420 %>" y1="<%= dy + 740 %>" x2="<%= dx + 420 %>" y2="<%= cityLayout.ringRoad.bottom %>" />
       </g>
 
-      <!-- Colony neighbourhood islands & curved internal streets -->
-      <g id="city-colonies">
+      <!-- Bending colony streets branching off the Ring Road, each ending in a turning circle -->
+      <g id="city-colony-streets">
         <% cityLayout.colonies.forEach((colony) => { %>
           <path
-            d="<%= colony.perimeterPath %>"
-            fill="#0A1220"
-            stroke="#15243E"
-            stroke-width="2"
+            d="<%= colony.streetPath %>"
+            fill="none"
+            stroke="#182740"
+            stroke-width="<%= cityLayout.sideStreetStroke %>"
+            stroke-linecap="round"
+            stroke-linejoin="round"
           />
-
-          <!-- Curved streets inside colony -->
-          <% colony.streets.forEach((street) => { %>
-            <path
-              d="<%= street.path %>"
-              fill="none"
-              stroke="#182740"
-              stroke-width="<%= cityLayout.housingArea.streetStroke %>"
-              stroke-linecap="round"
-            />
-            <path
-              d="<%= street.path %>"
-              fill="none"
-              stroke="#2B4269"
-              stroke-width="1.5"
-              stroke-dasharray="10 12"
-            />
-          <% }) %>
+          <circle
+            cx="<%= colony.turningCircle.x %>"
+            cy="<%= colony.turningCircle.y %>"
+            r="<%= colony.turningCircle.r %>"
+            fill="#182740"
+          />
+          <path
+            d="<%= colony.streetPath %>"
+            fill="none"
+            stroke="#2B4269"
+            stroke-width="1.5"
+            stroke-dasharray="9 11"
+          />
+          <circle
+            cx="<%= colony.turningCircle.x %>"
+            cy="<%= colony.turningCircle.y %>"
+            r="<%= colony.turningCircle.r - 9 %>"
+            fill="none"
+            stroke="#2B4269"
+            stroke-width="1.3"
+            stroke-dasharray="6 6"
+          />
+          <circle
+            cx="<%= colony.turningCircle.x %>"
+            cy="<%= colony.turningCircle.y %>"
+            r="8"
+            fill="#0A1E1B"
+            stroke="#143A30"
+            stroke-width="1.5"
+          />
         <% }) %>
       </g>
 
-      <!-- Gentle animated car lights along the main roads -->
-      <g fill="none" stroke-width="3" stroke-linecap="round">
-        <line x1="0" y1="444" x2="1600" y2="444" stroke="#00F0FF" stroke-opacity="0.7" class="city-car-east" />
-        <line x1="0" y1="456" x2="1600" y2="456" stroke="#FF0055" stroke-opacity="0.6" class="city-car-west" />
-        <line x1="794" y1="0" x2="794" y2="<%= cityLayout.southOutpost.y %>" stroke="#00F0FF" stroke-opacity="0.55" class="city-car-south" />
-        <line x1="806" y1="0" x2="806" y2="<%= cityLayout.southOutpost.y %>" stroke="#E2E8F0" stroke-opacity="0.45" class="city-car-north" />
+      <!-- Gentle animated car lights along the main highways -->
+      <g fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+        <line x1="<%= cityLayout.outposts['outpost-west'].x %>" y1="<%= cityLayout.center.y - 6 %>" x2="<%= cityLayout.outposts['outpost-east'].x %>" y2="<%= cityLayout.center.y - 6 %>" stroke="#00F0FF" stroke-opacity="0.7" class="city-car-east" />
+        <line x1="<%= cityLayout.outposts['outpost-west'].x %>" y1="<%= cityLayout.center.y + 6 %>" x2="<%= cityLayout.outposts['outpost-east'].x %>" y2="<%= cityLayout.center.y + 6 %>" stroke="#FF0055" stroke-opacity="0.6" class="city-car-west" />
+        <line x1="<%= cityLayout.center.x - 6 %>" y1="<%= cityLayout.outposts['outpost-north'].y %>" x2="<%= cityLayout.center.x - 6 %>" y2="<%= cityLayout.outposts['outpost-south'].y %>" stroke="#00F0FF" stroke-opacity="0.55" class="city-car-south" />
+        <line x1="<%= cityLayout.center.x + 6 %>" y1="<%= cityLayout.outposts['outpost-north'].y %>" x2="<%= cityLayout.center.x + 6 %>" y2="<%= cityLayout.outposts['outpost-south'].y %>" stroke="#E2E8F0" stroke-opacity="0.45" class="city-car-north" />
       </g>
 
-      <!-- Subtle housing district label on the collector boulevard median -->
-      <g pointer-events="none">
-        <rect
-          x="742"
-          y="<%= cityLayout.housingArea.collectorY - 12 %>"
-          width="116"
-          height="24"
-          rx="12"
-          fill="#0E1626"
-          stroke="#2B4269"
-          stroke-width="1.5"
-        />
-        <text
-          x="800"
-          y="<%= cityLayout.housingArea.collectorY + 4.5 %>"
-          text-anchor="middle"
-          fill="#94A3B8"
-          font-family='"Chakra Petch", sans-serif'
-          font-size="13"
-          font-weight="600"
-          letter-spacing="0.06em"
-        >Houses</text>
+      <!-- Trees -->
+      <g id="city-trees" aria-hidden="true">
+        <% cityLayout.scenery.trees.forEach((tree) => {
+          const fill = tree.shade === 0 ? '#0E2E26' : tree.shade === 1 ? '#123A2F' : '#0B241E';
+          const ring = tree.shade === 0 ? '#184A3D' : '#1E5445';
+        %>
+          <circle
+            cx="<%= tree.x %>"
+            cy="<%= tree.y %>"
+            r="<%= tree.r %>"
+            fill="<%= fill %>"
+            stroke="<%= ring %>"
+            stroke-width="1.2"
+          />
+        <% }) %>
       </g>
 
-      <!-- Downtown location markers -->
+      <!-- Street names along colony streets (only for colonies with > 5 houses) -->
+      <g id="city-street-labels" pointer-events="none">
+        <% cityLayout.colonies.forEach((colony) => {
+          if (!colony.streetName) return;
+        %>
+          <g transform="translate(<%= colony.streetLabel.x %>,<%= colony.streetLabel.y %>) rotate(<%= colony.streetLabel.angle %>)">
+            <rect
+              x="-66"
+              y="-10"
+              width="132"
+              height="20"
+              rx="10"
+              fill="#070B14"
+              fill-opacity="0.92"
+              stroke="#2B4269"
+              stroke-width="1.2"
+            />
+            <text
+              x="0"
+              y="3.5"
+              text-anchor="middle"
+              fill="#CBD5E1"
+              font-family='"IBM Plex Sans", sans-serif'
+              font-size="10.5"
+              font-weight="600"
+            ><%= colony.streetName %></text>
+          </g>
+        <% }) %>
+      </g>
+
+      <!-- Downtown & Outpost markers -->
       <g id="city-markers">
         <% cityLayout.downtown.forEach((loc) => {
           const isOpen = loc.status === 'open';
@@ -261,7 +358,6 @@
                 stroke-width="2.5"
               />
 
-              <!-- Flat location icon -->
               <% if (loc.kind === 'vault') { %>
                 <circle cx="0" cy="0" r="10" fill="none" stroke="<%= iconColor %>" stroke-width="2.5" />
                 <circle cx="0" cy="0" r="3" fill="<%= iconColor %>" />
@@ -319,7 +415,6 @@
                 <polygon points="10,-6 7,2 13,2" fill="<%= iconColor %>" />
                 <rect x="-6" y="7" width="12" height="3" fill="<%= iconColor %>" />
               <% } else { %>
-                <!-- Outpost turret / checkpoint -->
                 <polygon points="0,-10 9,-4 9,5 0,10 -9,5 -9,-4" fill="none" stroke="<%= iconColor %>" stroke-width="2.5" />
                 <circle cx="0" cy="0" r="3.5" fill="<%= iconColor %>" />
               <% } %>
@@ -342,7 +437,7 @@
         <% }) %>
       </g>
 
-      <!-- Housing markers (irregular plots, varied shapes, rotation offsets inside colonies) -->
+      <!-- Housing markers (no colony outlines or plot boxes; facing the street) -->
       <g id="house-markers">
         <% cityLayout.houses.forEach((loc) => {
           const isHome = loc.kind === 'home';
@@ -376,14 +471,6 @@
             textColor = '#E2E8F0';
           }
         %>
-          <!-- Irregular land plot parcel -->
-          <path
-            d="<%= loc.plotPath %>"
-            fill="#0D1628"
-            stroke="#162742"
-            stroke-width="1.4"
-          />
-
           <g
             transform="translate(<%= loc.x %>,<%= loc.y %>)"
             class="city-marker"
@@ -395,35 +482,35 @@
           >
             <circle
               cx="0"
-              cy="-4"
-              r="33"
+              cy="0"
+              r="30"
               fill="none"
               stroke="<%= stroke %>"
               stroke-width="2.5"
               class="city-marker-ring"
             />
-            <!-- Varied rotated and scaled house footprint -->
-            <g transform="translate(0,-4) rotate(<%= loc.rotation %>) scale(<%= loc.scale %>)">
+            <!-- Varied house shape facing its street -->
+            <g transform="rotate(<%= loc.rotation %>) scale(<%= loc.scale %>)">
               <% if (loc.shape === 'hip') { %>
-                <rect x="-24" y="-17" width="48" height="34" rx="7" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" />
-                <polygon points="-15,-7 15,-7 11,8 -11,8" fill="<%= iconColor %>" />
-                <line x1="-10" y1="0" x2="10" y2="0" stroke="<%= fill %>" stroke-width="1.8" />
+                <rect x="-23" y="-17" width="46" height="34" rx="7" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" />
+                <polygon points="-14,-7 14,-7 10,8 -10,8" fill="<%= iconColor %>" />
+                <line x1="-9" y1="0" x2="9" y2="0" stroke="<%= fill %>" stroke-width="1.8" />
               <% } else if (loc.shape === 'duplex') { %>
-                <rect x="-23" y="-21" width="46" height="42" rx="8" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" />
-                <polygon points="-15,-2 -7,-11 1,-2 1,10 -15,10" fill="<%= iconColor %>" />
-                <polygon points="-1,-2 7,-11 15,-2 15,10 -1,10" fill="<%= iconColor %>" opacity="0.88" />
+                <rect x="-22" y="-20" width="44" height="40" rx="8" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" />
+                <polygon points="-14,-2 -6,-11 1,-2 1,10 -14,10" fill="<%= iconColor %>" />
+                <polygon points="-1,-2 6,-11 14,-2 14,10 -1,10" fill="<%= iconColor %>" opacity="0.88" />
                 <line x1="0" y1="-3" x2="0" y2="10" stroke="<%= fill %>" stroke-width="1.6" />
               <% } else if (loc.shape === 'modern') { %>
-                <rect x="-22" y="-20" width="44" height="40" rx="4" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" />
-                <rect x="-13" y="-10" width="18" height="19" fill="<%= iconColor %>" />
-                <rect x="2" y="-5" width="11" height="14" fill="<%= iconColor %>" opacity="0.72" />
-                <rect x="-9" y="1" width="5" height="8" fill="<%= fill %>" />
+                <rect x="-21" y="-19" width="42" height="38" rx="4" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" />
+                <rect x="-12" y="-10" width="17" height="19" fill="<%= iconColor %>" />
+                <rect x="2" y="-5" width="10" height="14" fill="<%= iconColor %>" opacity="0.72" />
+                <rect x="-8" y="1" width="5" height="8" fill="<%= fill %>" />
               <% } else if (loc.shape === 'lshape') { %>
-                <path d="M-23,-20 H21 V-2 H6 V20 H-23 Z" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" stroke-linejoin="round" />
-                <path d="M-15,-12 H13 V-4 H-2 V12 H-15 Z" fill="<%= iconColor %>" />
-                <rect x="-11" y="4" width="5" height="8" fill="<%= fill %>" />
+                <path d="M-22,-19 H20 V-2 H6 V19 H-22 Z" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" stroke-linejoin="round" />
+                <path d="M-14,-11 H12 V-4 H-2 V11 H-14 Z" fill="<%= iconColor %>" />
+                <rect x="-10" y="3" width="5" height="8" fill="<%= fill %>" />
               <% } else { %>
-                <rect x="-24" y="-22" width="48" height="44" rx="11" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" />
+                <rect x="-23" y="-21" width="46" height="42" rx="10" fill="<%= fill %>" stroke="<%= stroke %>" stroke-opacity="<%= strokeOpacity %>" stroke-width="2.3" />
                 <polygon points="0,-13 13,-2 9,-2 9,10 -9,10 -9,-2 -13,-2" fill="<%= iconColor %>" />
                 <rect x="-3" y="2" width="6" height="8" fill="<%= fill %>" />
                 <rect x="6" y="-12" width="4" height="8" fill="<%= iconColor %>" />
@@ -431,22 +518,22 @@
             </g>
 
             <% if (isAi) { %>
-              <!-- Visible upright AI tag on map marker -->
-              <rect x="10" y="-36" width="28" height="16" rx="4" fill="#FF0055" />
+              <rect x="10" y="-32" width="26" height="15" rx="4" fill="#FF0055" />
               <text
-                x="24"
-                y="-24.5"
+                x="23"
+                y="-21"
                 text-anchor="middle"
                 fill="#070B14"
                 font-family='"IBM Plex Sans", sans-serif'
-                font-size="10.5"
+                font-size="10"
                 font-weight="700"
               >AI</text>
             <% } %>
 
+            <!-- House label shown only when zoomed in enough to be readable -->
             <text
               x="0"
-              y="38"
+              y="39"
               text-anchor="middle"
               fill="<%= textColor %>"
               stroke="#070B14"
@@ -456,68 +543,70 @@
               font-family='"IBM Plex Sans", sans-serif'
               font-size="12"
               font-weight="600"
+              class="house-map-label"
             ><%= shortLabel %></text>
           </g>
         <% }) %>
       </g>
 
-      <!-- Colony name badges & named streets (only colonies with > 5 houses get street names) -->
+      <!-- Colony names (always visible) -->
       <g id="city-colony-labels" pointer-events="none">
         <% cityLayout.colonies.forEach((colony) => { %>
           <g>
             <rect
-              x="<%= colony.labelX - 94 %>"
-              y="<%= colony.labelY - 12 %>"
-              width="188"
-              height="24"
-              rx="12"
+              x="<%= colony.labelX - 96 %>"
+              y="<%= colony.labelY - 14 %>"
+              width="192"
+              height="28"
+              rx="14"
               fill="#0E1626"
+              fill-opacity="0.92"
               stroke="#243B5E"
-              stroke-width="1.5"
+              stroke-width="1.6"
             />
             <text
               x="<%= colony.labelX %>"
-              y="<%= colony.labelY + 4.5 %>"
+              y="<%= colony.labelY + 5.5 %>"
               text-anchor="middle"
               fill="#E2E8F0"
               font-family='"Chakra Petch", sans-serif'
-              font-size="13.5"
+              font-size="15.5"
               font-weight="600"
               letter-spacing="0.03em"
             ><%= colony.name %></text>
           </g>
-
-          <% colony.streets.forEach((street) => {
-            if (!street.name) return;
-          %>
-            <g>
-              <rect
-                x="<%= street.labelX - 66 %>"
-                y="<%= street.labelY - 10 %>"
-                width="132"
-                height="20"
-                rx="10"
-                fill="#070B14"
-                stroke="#2B4269"
-                stroke-width="1.2"
-              />
-              <text
-                x="<%= street.labelX %>"
-                y="<%= street.labelY + 3.5 %>"
-                text-anchor="middle"
-                fill="#94A3B8"
-                font-family='"IBM Plex Sans", sans-serif'
-                font-size="10.5"
-                font-weight="500"
-              ><%= street.name %></text>
-            </g>
-          <% }) %>
         <% }) %>
       </g>
     </svg>
 
+    <!-- Zoom controls (+, −, Reset) -->
+    <div
+      class="absolute right-3 top-3 z-20 flex flex-col gap-1.5"
+      role="group"
+      aria-label="Map zoom controls"
+    >
+      <button
+        id="city-zoom-in"
+        type="button"
+        aria-label="Zoom in"
+        class="flex h-9 w-9 items-center justify-center rounded-md border border-slate-700 bg-[#0E1626]/95 text-lg font-semibold leading-none text-white transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF]"
+      >+</button>
+      <button
+        id="city-zoom-out"
+        type="button"
+        aria-label="Zoom out"
+        class="flex h-9 w-9 items-center justify-center rounded-md border border-slate-700 bg-[#0E1626]/95 text-lg font-semibold leading-none text-white transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF]"
+      >&minus;</button>
+      <button
+        id="city-zoom-reset"
+        type="button"
+        aria-label="Reset map view to downtown"
+        class="flex h-9 items-center justify-center rounded-md border border-slate-700 bg-[#0E1626]/95 px-2 text-[11px] font-medium text-slate-200 transition-colors hover:border-[#00F0FF] hover:text-[#00F0FF] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F0FF]"
+      >Reset</button>
+    </div>
+
     <!-- Combined map legend -->
-    <div class="pointer-events-none sticky bottom-0 left-0 right-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-800 bg-[#0E1626]/95 px-4 py-2 text-[11px] text-slate-300">
+    <div class="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-slate-700/80 bg-[#0E1626]/92 px-3 py-1.5 text-[11px] text-slate-300 sm:right-auto">
       <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#00F0FF]"></span>Open</span>
       <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#00FF66]"></span>Your House</span>
       <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#FF0055]"></span>Duel / AI (soon)</span>
@@ -630,5 +719,5 @@
   </aside>
 </div>
 
-<script id="city-locations-data" type="application/json"><%- JSON.stringify({ viewBox: cityLayout.viewBox, downtown: cityLayout.downtown, houses: cityLayout.houses }).replace(/</g, '\\u003c') %></script>
+<script id="city-locations-data" type="application/json"><%- JSON.stringify({ viewBox: cityLayout.viewBox, center: cityLayout.center, downtown: cityLayout.downtown, houses: cityLayout.houses }).replace(/</g, '\\u003c') %></script>
 <script src="/js/citymap.js" defer></script>

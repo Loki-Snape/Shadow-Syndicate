@@ -83,7 +83,13 @@ test('GET /city renders with express-ejs-layouts and stubbed db query', async ()
     assert.equal(lastError, null, lastError ? `${lastError.code}: ${lastError.message}` : '');
     assert.equal(res.status, 200);
     assert.ok(body.includes('id="city-map-svg"'), 'response should contain the city map SVG');
-    assert.ok(body.includes('id="city-colonies"'), 'response should contain colonies');
+    assert.ok(body.includes('id="city-colony-streets"'), 'response should contain colony streets');
+    assert.ok(body.includes('id="city-parks"'), 'response should contain parks');
+    assert.ok(body.includes('id="city-filler-buildings"'), 'response should contain filler buildings');
+    assert.ok(body.includes('id="city-trees"'), 'response should contain trees');
+    assert.ok(body.includes('id="city-zoom-in"'), 'response should contain zoom in control');
+    assert.ok(body.includes('id="city-zoom-out"'), 'response should contain zoom out control');
+    assert.ok(body.includes('id="city-zoom-reset"'), 'response should contain zoom reset control');
     assert.ok(body.includes('Your House'), 'response should contain the signed-in user house');
     assert.ok(body.includes('StubRunner'), 'response should contain the stubbed player name');
   } finally {

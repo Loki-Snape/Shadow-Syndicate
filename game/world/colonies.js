@@ -78,10 +78,6 @@ const STREET_NAMES = [
 
 const HOUSE_SHAPES = ['gable', 'hip', 'duplex', 'modern', 'lshape'];
 
-const COLONY_MIN_CAPACITY = 8;
-const COLONY_MAX_CAPACITY = 12;
-const INITIAL_OPEN_COLONIES = 2;
-
 function hashSeed(input) {
   const str = String(input || 'Claude Town');
   let h = 2166136261 >>> 0;
@@ -122,128 +118,101 @@ function shuffle(items, rng) {
   return copy;
 }
 
-function buildColonyBlueprint(colonyIndex, seed, namePool, streetPool, streetCursor) {
-  const rng = createRng(hashSeed(`${seed}:colony:${colonyIndex}`));
-  const capacity = randInt(rng, COLONY_MIN_CAPACITY, COLONY_MAX_CAPACITY);
-  const name = namePool[colonyIndex % namePool.length];
-  const potentialStreetCount = randInt(rng, 1, 3);
-  const streetCandidates = streetPool.slice(streetCursor, streetCursor + potentialStreetCount);
-  const nextStreetCursor = streetCursor + potentialStreetCount;
-
-  // Pick which plot slots across the 3 curved bands exist (always spread organically)
-  const slotIndices = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], rng)
-    .slice(0, capacity)
-    .sort((a, b) => a - b);
-
-  // Subtle wavy offsets for each colony's 3 internal street curves
-  const streetWaves = [
-    randRange(rng, -7, 7),
-    randRange(rng, -7, 7),
-    randRange(rng, -6, 6),
-  ];
-
-  // Subtle organic corner shifts for the colony block silhouette
-  const cornerJitter = [
-    randRange(rng, -8, 8),
-    randRange(rng, -8, 8),
-    randRange(rng, -8, 8),
-    randRange(rng, -8, 8),
-  ];
-
-  const plots = slotIndices.map((slotIdx, localIdx) => {
-    const band = Math.floor(slotIdx / 4);
-    const bandCol = slotIdx % 4;
-    const dx = randRange(rng, -10, 10);
-    const dy = randRange(rng, -9, 9);
-    const rotation = Number(randRange(rng, -9, 9).toFixed(1));
-    const scale = Number(randRange(rng, 0.9, 1.07).toFixed(2));
-    const shape = HOUSE_SHAPES[randInt(rng, 0, HOUSE_SHAPES.length - 1)];
-    const plotSkew = [
-      randRange(rng, -5, 5),
-      randRange(rng, -5, 5),
-      randRange(rng, -5, 5),
-      randRange(rng, -5, 5),
-    ];
-
-    return {
-      localIdx,
-      slotIdx,
-      band,
-      bandCol,
-      dx: Number(dx.toFixed(1)),
-      dy: Number(dy.toFixed(1)),
-      rotation,
-      scale,
-      shape,
-      plotSkew: plotSkew.map((v) => Number(v.toFixed(1))),
-    };
-  });
-
-  return {
-    index: colonyIndex,
-    name,
-    capacity,
-    potentialStreetCount,
-    streetCandidates,
-    nextStreetCursor,
-    streetWaves: streetWaves.map((v) => Number(v.toFixed(1))),
-    cornerJitter: cornerJitter.map((v) => Number(v.toFixed(1))),
-    plots,
-  };
-}
-
-function generateColoniesAndSlotOrder(houseCount, cityName = 'Claude Town') {
+/**
+ * Generates deterministic plot blueprints for the given colony definitions
+ * and a prefix-stable slotOrder that spreads early houses across different
+ * sides of the city (round-robin across colonies in shuffled per-round order).
+ */
+function generateColoniesAndSlotOrder(colonySpecs, cityName = 'Claude Town') {
   const seed = String(cityName || 'Claude Town');
-  const rootRng = createRng(hashSeed(`${seed}:pools`));
+  const rootRng = createRng(hashSeed(`${seed}:city-pools`));
   const namePool = shuffle(COLONY_NAMES, rootRng);
   const streetPool = shuffle(STREET_NAMES, rootRng);
 
-  const colonies = [];
-  const slotOrder = [];
-  let streetCursor = 0;
-
-  const ensureColony = () => {
-    const col = buildColonyBlueprint(
-      colonies.length,
-      seed,
-      namePool,
-      streetPool,
-      streetCursor
+  const colonies = colonySpecs.map((spec, colonyIndex) => {
+    const rng = createRng(hashSeed(`${seed}:colony:${colonyIndex}`));
+    const name = namePool[colonyIndex % namePool.length];
+    const streetName = streetPool[colonyIndex % streetPool.length];
+    const bend = Number(
+      ((rng() < 0.5 ? -1 : 1) * randRange(rng, 18, 34)).toFixed(1)
     );
-    streetCursor = col.nextStreetCursor;
-    colonies.push(col);
-    return col;
-  };
+    const bendCycles = rng() < 0.55 ? 1 : 1.35;
 
-  // Wave 0 opens the initial 2 colonies and mixes all their plots together
-  const wave0Cols = [];
-  for (let i = 0; i < INITIAL_OPEN_COLONIES; i += 1) {
-    wave0Cols.push(ensureColony());
-  }
-  const wave0Slots = [];
-  for (const col of wave0Cols) {
-    for (const plot of col.plots) {
-      wave0Slots.push({ colonyIndex: col.index, plotIndex: plot.localIdx });
-    }
-  }
-  const wave0Rng = createRng(hashSeed(`${seed}:wave:0`));
-  for (const slot of shuffle(wave0Slots, wave0Rng)) {
-    slotOrder.push(slot);
-  }
+    const perSide = Math.ceil(spec.capacity / 2);
+    const plots = [];
 
-  // Open a new colony only when all currently open colonies are full
-  let waveIndex = 1;
-  while (slotOrder.length < houseCount) {
-    const col = ensureColony();
-    const waveSlots = col.plots.map((plot) => ({
-      colonyIndex: col.index,
-      plotIndex: plot.localIdx,
-    }));
-    const waveRng = createRng(hashSeed(`${seed}:wave:${waveIndex}`));
-    for (const slot of shuffle(waveSlots, waveRng)) {
-      slotOrder.push(slot);
+    for (let sideIdx = 0; sideIdx < 2; sideIdx += 1) {
+      const side = sideIdx === 0 ? -1 : 1;
+      const sideCount =
+        sideIdx === 0 ? perSide : spec.capacity - perSide;
+      const uMin = 132;
+      const uMax = spec.length - 82;
+      const baseStep = sideCount > 1 ? (uMax - uMin) / (sideCount - 1) : 0;
+
+      for (let i = 0; i < sideCount; i += 1) {
+        // Small uneven gaps along the street while guaranteeing non-overlap
+        const jitterU = sideCount > 1 && i > 0 && i < sideCount - 1
+          ? randRange(rng, -9, 9)
+          : 0;
+        const u = Number((uMin + i * baseStep + jitterU).toFixed(1));
+        const distJitter = randRange(rng, -4, 7);
+        const vOffset = side * (66 + distJitter);
+        const angleJitter = Number(randRange(rng, -4, 4).toFixed(1));
+        const scale = Number(randRange(rng, 0.9, 1.08).toFixed(2));
+        const shape = HOUSE_SHAPES[randInt(rng, 0, HOUSE_SHAPES.length - 1)];
+
+        plots.push({
+          localIdx: plots.length,
+          u,
+          side,
+          vOffset: Number(vOffset.toFixed(1)),
+          angleJitter,
+          scale,
+          shape,
+        });
+      }
     }
-    waveIndex += 1;
+
+    const plotOrder = shuffle(
+      plots.map((p) => p.localIdx),
+      rng
+    );
+
+    return {
+      index: colonyIndex,
+      id: spec.id,
+      side: spec.side,
+      name,
+      streetName,
+      anchor: spec.anchor,
+      angle: spec.angle,
+      length: spec.length,
+      capacity: spec.capacity,
+      bend,
+      bendCycles,
+      plots,
+      plotOrder,
+    };
+  });
+
+  // Prefix-stable round-robin across all colonies so early houses spread across all sides
+  const maxCap = Math.max(...colonies.map((c) => c.capacity));
+  const slotOrder = [];
+  for (let round = 0; round < maxCap; round += 1) {
+    const roundRng = createRng(hashSeed(`${seed}:round:${round}`));
+    const colonyIndices = shuffle(
+      colonies.map((c) => c.index),
+      roundRng
+    );
+    for (const cIdx of colonyIndices) {
+      const col = colonies[cIdx];
+      if (round < col.plotOrder.length) {
+        slotOrder.push({
+          colonyIndex: cIdx,
+          plotIndex: col.plotOrder[round],
+        });
+      }
+    }
   }
 
   return {
@@ -256,10 +225,9 @@ module.exports = {
   COLONY_NAMES,
   STREET_NAMES,
   HOUSE_SHAPES,
-  COLONY_MIN_CAPACITY,
-  COLONY_MAX_CAPACITY,
-  INITIAL_OPEN_COLONIES,
   hashSeed,
   createRng,
+  randInt,
+  randRange,
   generateColoniesAndSlotOrder,
 };

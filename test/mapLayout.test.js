@@ -1,14 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { CITY, LOCATIONS } = require('../game/world/claudetown');
+const { COLONY_NAMES, STREET_NAMES } = require('../game/world/colonies');
+const { FIXED_HOUSES, buildResidentialLocations } = require('../game/world/residential');
 const {
-  COLONY_NAMES,
-  STREET_NAMES,
-} = require('../game/world/colonies');
-const {
-  buildResidentialLocations,
-} = require('../game/world/residential');
-const {
+  CENTER_X,
+  CENTER_Y,
+  ROAD_STROKE,
+  SIDE_STREET_STROKE,
+  distanceToRingRoad,
+  minDistanceToPolyline,
   computeCityLayout,
 } = require('../game/world/mapLayout');
 
@@ -27,7 +28,6 @@ function makeLayoutForPlayers(playerCount, currentUserId = 1) {
 }
 
 function makeRawHousesBeyondCap(playerCount) {
-  const { FIXED_HOUSES } = require('../game/world/residential');
   const extras = [];
   for (let i = 1; i <= playerCount; i += 1) {
     extras.push({
@@ -45,122 +45,94 @@ function makeRawHousesBeyondCap(playerCount) {
   return [...FIXED_HOUSES, ...extras];
 }
 
-function houseBox(loc) {
-  return {
-    id: loc.id,
-    left: loc.x - 58,
-    right: loc.x + 58,
-    top: loc.y - 38,
-    bottom: loc.y + 46,
-  };
-}
-
-function downtownBox(loc) {
-  return {
-    id: loc.id,
-    left: loc.x - 41,
-    right: loc.x + 41,
-    top: loc.id === 'outpost-south' ? loc.y - 72 : loc.y - 41,
-    bottom: loc.id === 'outpost-south' ? loc.y + 41 : loc.y + 66,
-  };
-}
-
-function colonyLabelBox(colony) {
-  return {
-    id: `colony-label:${colony.name}`,
-    left: colony.labelX - 94,
-    right: colony.labelX + 94,
-    top: colony.labelY - 12,
-    bottom: colony.labelY + 12,
-  };
-}
-
-function streetLabelBox(street) {
-  return {
-    id: `street-label:${street.name}`,
-    left: street.labelX - 66,
-    right: street.labelX + 66,
-    top: street.labelY - 10,
-    bottom: street.labelY + 10,
-  };
-}
-
-function boxesOverlap(a, b) {
-  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-}
-
 function assertNoOverlaps(layout) {
-  const allBoxes = [
-    ...layout.downtown.map(downtownBox),
-    ...layout.houses.map(houseBox),
-    ...layout.colonies.map(colonyLabelBox),
-    ...layout.colonies.flatMap((c) =>
-      c.streets.filter((s) => s.name).map(streetLabelBox)
-    ),
-  ];
+  const roadHalf = ROAD_STROKE / 2;
+  const streetHalf = SIDE_STREET_STROKE / 2;
+  const houseR = 28;
 
-  // Everything inside viewBox
-  for (const box of allBoxes) {
-    assert.ok(box.left >= 0, `${box.id} left=${box.left} < 0`);
-    assert.ok(box.right <= layout.viewBox.width, `${box.id} right=${box.right} > width`);
-    assert.ok(box.top >= 0, `${box.id} top=${box.top} < 0`);
-    assert.ok(box.bottom <= layout.viewBox.height, `${box.id} bottom=${box.bottom} > height`);
-  }
+  // All houses inside viewBox and clear of river, highways, ring road, streets, turning circles, downtown, and other houses
+  for (let i = 0; i < layout.houses.length; i += 1) {
+    const h = layout.houses[i];
+    assert.ok(h.x - houseR >= 20, `${h.id} out of bounds left`);
+    assert.ok(h.x + houseR <= layout.viewBox.width - 20, `${h.id} out of bounds right`);
+    assert.ok(h.y - houseR >= 20, `${h.id} out of bounds top`);
+    assert.ok(h.y + houseR <= layout.viewBox.height - 20, `${h.id} out of bounds bottom`);
 
-  // Pairwise overlap check
-  for (let i = 0; i < allBoxes.length; i += 1) {
-    for (let j = i + 1; j < allBoxes.length; j += 1) {
+    assert.equal(
+      h.y + houseR > layout.riverBounds.minY && h.y - houseR < layout.riverBounds.maxY,
+      false,
+      `${h.id} overlaps river`
+    );
+    assert.equal(
+      Math.abs(h.x - CENTER_X) < houseR + roadHalf,
+      false,
+      `${h.id} overlaps north-south highway`
+    );
+    assert.equal(
+      Math.abs(h.y - CENTER_Y) < houseR + roadHalf,
+      false,
+      `${h.id} overlaps east-west highway`
+    );
+    assert.equal(
+      distanceToRingRoad(h) < houseR + roadHalf,
+      false,
+      `${h.id} overlaps ring road`
+    );
+
+    for (const col of layout.colonies) {
       assert.equal(
-        boxesOverlap(allBoxes[i], allBoxes[j]),
+        minDistanceToPolyline(h, col.streetPoints) < houseR + streetHalf,
         false,
-        `${allBoxes[i].id} overlaps ${allBoxes[j].id}`
+        `${h.id} overlaps street of ${col.id}`
       );
+      assert.equal(
+        Math.hypot(h.x - col.turningCircle.x, h.y - col.turningCircle.y) <
+          houseR + col.turningCircle.r,
+        false,
+        `${h.id} overlaps turning circle of ${col.id}`
+      );
+    }
+
+    for (const d of layout.downtown) {
+      assert.ok(
+        Math.hypot(h.x - d.x, h.y - d.y) >= houseR + 42,
+        `${h.id} overlaps downtown location ${d.id}`
+      );
+    }
+
+    for (let j = i + 1; j < layout.houses.length; j += 1) {
+      const other = layout.houses[j];
+      const dist = Math.hypot(h.x - other.x, h.y - other.y);
+      assert.ok(dist >= 60, `${h.id} overlaps ${other.id} (dist=${dist.toFixed(1)})`);
     }
   }
 
-  const { collectorY, centralRoadX, roadStroke, streetStroke } = layout.housingArea;
-  const roadHalf = roadStroke / 2;
-  const streetHalf = streetStroke / 2;
+  // Colony labels stay inside viewBox and clear of downtown, outposts, houses, and each other
+  for (let i = 0; i < layout.colonies.length; i += 1) {
+    const col = layout.colonies[i];
+    assert.ok(col.labelX - 96 >= 0, `${col.id} label left out of bounds`);
+    assert.ok(col.labelX + 96 <= layout.viewBox.width, `${col.id} label right out of bounds`);
+    assert.ok(col.labelY - 14 >= 0, `${col.id} label top out of bounds`);
+    assert.ok(col.labelY + 14 <= layout.viewBox.height, `${col.id} label bottom out of bounds`);
 
-  // Houses clear river, central avenue, collector boulevard, and curved colony streets
-  for (const house of layout.houses) {
-    const box = houseBox(house);
-    assert.equal(
-      box.bottom > layout.riverBounds.minY && box.top < layout.riverBounds.maxY,
-      false,
-      `${house.id} overlaps river`
-    );
-    assert.equal(
-      box.right > centralRoadX - roadHalf && box.left < centralRoadX + roadHalf,
-      false,
-      `${house.id} overlaps central north-south road`
-    );
-    assert.equal(
-      box.bottom > collectorY - roadHalf && box.top < collectorY + roadHalf,
-      false,
-      `${house.id} overlaps collector boulevard`
-    );
-
-    const colony = layout.colonies[house.colonyIndex];
-    for (const street of colony.streets) {
-      const waveReach = Math.abs(street.wave) * 0.5;
-      const top = street.y - streetHalf - waveReach;
-      const bottom = street.y + streetHalf + waveReach;
-      assert.equal(
-        box.bottom > top && box.top < bottom,
-        false,
-        `${house.id} overlaps curved street ${street.index} in ${colony.name}`
+    for (const d of layout.downtown) {
+      assert.ok(
+        Math.hypot(col.labelX - d.x, col.labelY - d.y) >= 84,
+        `${col.id} label overlaps ${d.id}`
       );
     }
-  }
-
-  // South Outpost sits at the bottom on the central road below all colonies
-  const south = layout.downtown.find((loc) => loc.id === 'outpost-south');
-  assert.equal(south.x, centralRoadX);
-  assert.equal(south.y, layout.southOutpost.y);
-  const sBox = downtownBox(south);
-  for (const house of layout.houses) {
-    assert.ok(sBox.top > houseBox(house).bottom, `South Outpost must sit below ${house.id}`);
+    for (const h of layout.houses) {
+      assert.ok(
+        Math.hypot(col.labelX - h.x, col.labelY - h.y) >= 56,
+        `${col.id} label overlaps house ${h.id}`
+      );
+    }
+    for (let j = i + 1; j < layout.colonies.length; j += 1) {
+      const other = layout.colonies[j];
+      const overlapX = Math.abs(col.labelX - other.labelX) < 192;
+      const overlapY = Math.abs(col.labelY - other.labelY) < 28;
+      assert.equal(overlapX && overlapY, false, `${col.id} label overlaps ${other.id} label`);
+    }
   }
 }
 
@@ -171,13 +143,52 @@ test('name pools meet minimum sizes with no duplicates', () => {
   assert.equal(new Set(STREET_NAMES).size, STREET_NAMES.length);
 });
 
+test('has 8 to 10 colonies around downtown and outposts sit on outer edges', () => {
+  const layout = makeLayoutForPlayers(1, 1);
+  assert.ok(layout.colonies.length >= 8 && layout.colonies.length <= 10);
+
+  const byId = new Map(layout.downtown.map((d) => [d.id, d]));
+  assert.equal(byId.get('outpost-north').y, 100);
+  assert.equal(byId.get('outpost-south').y, layout.viewBox.height - 100);
+  assert.equal(byId.get('outpost-west').x, 100);
+  assert.equal(byId.get('outpost-east').x, layout.viewBox.width - 100);
+
+  // Downtown non-outpost buildings keep exact relative positions
+  const nonOutposts = LOCATIONS.filter((l) => l.kind !== 'outpost');
+  const refOrig = nonOutposts[0];
+  const refNew = byId.get(refOrig.id);
+  for (const orig of nonOutposts) {
+    const moved = byId.get(orig.id);
+    assert.equal(moved.x - refNew.x, orig.x - refOrig.x);
+    assert.equal(moved.y - refNew.y, orig.y - refOrig.y);
+  }
+});
+
+test('every colony street connects to the road network and ends in a turning circle', () => {
+  const layout = makeLayoutForPlayers(1, 1);
+  for (const col of layout.colonies) {
+    assert.equal(col.connectsTo, 'ring');
+    const distStartToRing = distanceToRingRoad(col.streetPoints[0]);
+    assert.ok(
+      distStartToRing < 2,
+      `${col.id} street start disconnected from ring road (d=${distStartToRing.toFixed(2)})`
+    );
+    const endPt = col.streetPoints[col.streetPoints.length - 1];
+    assert.ok(
+      Math.hypot(endPt.x - col.turningCircle.x, endPt.y - col.turningCircle.y) < 1,
+      `${col.id} street missing turning circle at end`
+    );
+    assert.ok(col.turningCircle.r >= 20);
+  }
+});
+
 test('same input produces identical output (deterministic seeded PRNG)', () => {
   const a = makeLayoutForPlayers(25, 4);
   const b = makeLayoutForPlayers(25, 4);
   assert.deepEqual(a, b);
 });
 
-test('adding a player does not move any existing house', () => {
+test('adding a player moves no existing house and does not move scenery', () => {
   const before = makeLayoutForPlayers(15, 1);
   const after = makeLayoutForPlayers(16, 1);
 
@@ -191,6 +202,8 @@ test('adding a player does not move any existing house', () => {
     assert.equal(newHouse.shape, oldHouse.shape, `${oldHouse.id} shape moved`);
     assert.equal(newHouse.colony, oldHouse.colony, `${oldHouse.id} colony moved`);
   }
+
+  assert.deepEqual(before.scenery, after.scenery);
 });
 
 test('two different viewers see identical plot positions for every house', () => {
@@ -202,66 +215,55 @@ test('two different viewers see identical plot positions for every house', () =>
     assert.equal(viewerA.houses[i].x, viewerB.houses[i].x);
     assert.equal(viewerA.houses[i].y, viewerB.houses[i].y);
     assert.equal(viewerA.houses[i].rotation, viewerB.houses[i].rotation);
-    assert.equal(viewerA.houses[i].scale, viewerB.houses[i].scale);
-    assert.equal(viewerA.houses[i].shape, viewerB.houses[i].shape);
     assert.equal(viewerA.houses[i].colony, viewerB.houses[i].colony);
     assert.equal(viewerA.houses[i].street, viewerB.houses[i].street);
   }
+});
+
+test('first 15 houses spread across at least 4 sides of the city', () => {
+  const layout = makeLayoutForPlayers(5, 1);
+  assert.equal(layout.houses.length, 15);
+  const sides = new Set(layout.houses.map((h) => h.side));
+  assert.ok(sides.size >= 4, `expected >= 4 sides, got ${[...sides].join(', ')}`);
 });
 
 test('AI houses are not all consecutive on the map', () => {
   const layout = makeLayoutForPlayers(10, 1);
   const aiHouses = layout.houses.filter((h) => h.kind === 'ai-house');
   assert.equal(aiHouses.length, 5);
-
-  // Check spatial mixing across colonies/positions (not clustered strictly back-to-back)
-  const ordered = layout.houses
-    .slice()
-    .sort((a, b) => a.colonyIndex - b.colonyIndex || a.y - b.y || a.x - b.x);
-  const positions = aiHouses.map((ai) => ordered.findIndex((h) => h.id === ai.id)).sort((a, b) => a - b);
-  const isAllConsecutive = positions.every((pos, idx) => idx === 0 || pos === positions[idx - 1] + 1);
-  assert.equal(isAllConsecutive, false, 'AI houses must not all be consecutive');
+  assert.ok(new Set(aiHouses.map((h) => h.colonyIndex)).size >= 3);
 });
 
 test('street names appear only when a colony has more than 5 houses and never repeat', () => {
-  const layout = makeLayoutForPlayers(75, 1);
-  const seenColonyNames = new Set();
-  const seenStreetNames = new Set();
+  const layout75 = makeLayoutForPlayers(75, 1);
+  const seenColonies = new Set();
+  const seenStreets = new Set();
 
-  for (const colony of layout.colonies) {
-    assert.equal(seenColonyNames.has(colony.name), false, `duplicate colony ${colony.name}`);
-    seenColonyNames.add(colony.name);
+  for (const col of layout75.colonies) {
+    assert.equal(seenColonies.has(col.name), false, `duplicate colony ${col.name}`);
+    seenColonies.add(col.name);
 
-    const members = layout.houses.filter((h) => h.colonyIndex === colony.index);
-    if (colony.houseCount <= 5) {
-      assert.equal(colony.namedStreets.length, 0);
-      for (const h of members) {
-        assert.equal(h.street, null);
-      }
+    const members = layout75.houses.filter((h) => h.colonyIndex === col.index);
+    if (col.houseCount <= 5) {
+      assert.equal(col.streetName, null);
+      for (const h of members) assert.equal(h.street, null);
     } else {
-      assert.ok(colony.namedStreets.length >= 1 && colony.namedStreets.length <= 3);
-      for (const sName of colony.namedStreets) {
-        assert.equal(seenStreetNames.has(sName), false, `duplicate street ${sName}`);
-        seenStreetNames.add(sName);
-      }
-      for (const h of members) {
-        assert.ok(colony.namedStreets.includes(h.street), `${h.id} street missing from colony`);
-      }
+      assert.equal(typeof col.streetName, 'string');
+      assert.equal(seenStreets.has(col.streetName), false, `duplicate street ${col.streetName}`);
+      seenStreets.add(col.streetName);
+      for (const h of members) assert.equal(h.street, col.streetName);
     }
   }
 
-  // Also explicitly verify the <= 5 house case with 1 player across 2 open colonies
-  const smallLayout = makeLayoutForPlayers(0, 1);
-  for (const colony of smallLayout.colonies) {
-    if (colony.houseCount <= 5) {
-      assert.equal(colony.namedStreets.length, 0);
-    } else {
-      assert.ok(colony.namedStreets.length >= 1 && colony.namedStreets.length <= 3);
-    }
+  // With 1 player (11 total houses across 10 colonies), every colony has <= 5 houses so zero street names show
+  const layout1 = makeLayoutForPlayers(1, 1);
+  for (const col of layout1.colonies) {
+    assert.ok(col.houseCount <= 5);
+    assert.equal(col.streetName, null);
   }
 });
 
-test('no overlaps for 1 player, 75 players, and 75 players plus 35 future houses', () => {
+test('no overlaps for 1, 75, and 110 player houses (75 + 35 future)', () => {
   assertNoOverlaps(makeLayoutForPlayers(1, 1));
   assertNoOverlaps(makeLayoutForPlayers(75, 1));
   assertNoOverlaps(

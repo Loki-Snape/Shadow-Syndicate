@@ -261,6 +261,17 @@
   opacity: 1;
 }
 
+.house-map-label {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+#city-map-svg.show-house-labels .house-map-label,
+.city-marker:focus-visible .house-map-label {
+  opacity: 1;
+}
+
 @keyframes default-lamp-flicker {
   0%, 100% {
     opacity: 0.92;
