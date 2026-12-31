@@ -5,6 +5,7 @@ const {
   randRange,
   generateColoniesAndSlotOrder,
 } = require('./colonies');
+const { computeProceduralCityLayout } = require('./cityProcedural');
 
 // Compact world (~25% smaller each way than 4200x3200)
 const MAP_WIDTH = 3200;
@@ -360,6 +361,12 @@ function generateScenery({ cityName, colonies, allPlotPoints, downtown }) {
 }
 
 function computeCityLayout(downtownLocations, houseLocations, cityName = 'Claude Town') {
+  const cityId = typeof cityName === 'string' && cityName.trim() ? cityName : 'Claude Town';
+  const normalizedCity = cityId.trim().toLowerCase();
+  if (normalizedCity !== 'claude town' && normalizedCity !== 'claude-town') {
+    return computeProceduralCityLayout(downtownLocations, houseLocations, cityId);
+  }
+
   const downtownInput = Array.isArray(downtownLocations) ? downtownLocations : [];
   const housesInput = Array.isArray(houseLocations) ? houseLocations : [];
 

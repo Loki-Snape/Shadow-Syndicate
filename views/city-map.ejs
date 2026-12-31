@@ -1,6 +1,11 @@
 <%
   const dx = cityLayout.downtownOffset.x;
   const dy = cityLayout.downtownOffset.y;
+  const isProcedural = Boolean(cityLayout.procedural);
+  const openViewX = isProcedural ? Math.round(cityLayout.center.x - 780) : 820;
+  const openViewY = isProcedural ? Math.round(cityLayout.center.y - 600) : 600;
+  const riverInnerW = isProcedural ? cityLayout.riverBounds.halfWidth * 2 : 48;
+  const riverOuterW = isProcedural ? riverInnerW + 10 : 58;
 %>
 <div
   id="city-root"
@@ -14,7 +19,7 @@
     <svg
       id="city-map-svg"
       class="block h-full w-full cursor-grab select-none touch-none active:cursor-grabbing"
-      viewBox="820 600 1560 1200"
+      viewBox="<%= openViewX %> <%= openViewY %> 1560 1200"
       preserveAspectRatio="xMidYMid meet"
       role="group"
       aria-label="<%= city.name %> map"
@@ -94,6 +99,36 @@
         <% }) %>
       </g>
 
+      <% if (isProcedural) { %>
+        <!-- Seeded Downtown blocks -->
+        <g id="city-downtown-blocks" aria-hidden="true">
+          <% cityLayout.downtownBlocks.forEach((b) => { %>
+            <rect
+              x="<%= b.x - b.w / 2 %>"
+              y="<%= b.y - b.h / 2 %>"
+              width="<%= b.w %>"
+              height="<%= b.h %>"
+              rx="4"
+              fill="#0D1628"
+              stroke="#14223B"
+              stroke-width="1.5"
+            />
+            <% if (b.hasWindow) {
+              const winColor = b.windowTone === 'cyan' ? '#00F0FF' : b.windowTone === 'green' ? '#00FF66' : '#1E3A5F';
+              const winOp = b.windowTone === 'slate' ? '0.6' : '0.35';
+            %>
+              <rect
+                x="<%= b.x - b.w * 0.25 %>"
+                y="<%= b.y - b.h * 0.14 %>"
+                width="10"
+                height="4"
+                fill="<%= winColor %>"
+                opacity="<%= winOp %>"
+              />
+            <% } %>
+          <% }) %>
+        </g>
+      <% } else { %>
       <!-- Dim Downtown blocks (shifted to center) -->
       <g fill="#0D1628" stroke="#14223B" stroke-width="1.5" transform="translate(<%= dx %>,<%= dy %>)">
         <rect x="150" y="100" width="110" height="75" rx="4" />
@@ -144,6 +179,7 @@
         <rect x="928" y="728" width="12" height="4" fill="#1E3A5F" />
         <rect x="1438" y="726" width="10" height="4" fill="#1E3A5F" />
       </g>
+      <% } %>
 
       <!-- River running east-west across the full city -->
       <g aria-hidden="true">
@@ -151,13 +187,13 @@
           d="<%= cityLayout.riverPath %>"
           fill="none"
           stroke="#15324E"
-          stroke-width="58"
+          stroke-width="<%= riverOuterW %>"
         />
         <path
           d="<%= cityLayout.riverPath %>"
           fill="none"
           stroke="url(#cityRiverGrad)"
-          stroke-width="48"
+          stroke-width="<%= riverInnerW %>"
         />
         <path
           d="<%= cityLayout.riverPath %>"
@@ -170,6 +206,27 @@
       </g>
 
       <!-- Connected road network: main highways, ring road, downtown links -->
+      <% if (isProcedural) { %>
+        <g fill="none" stroke="#182740" stroke-width="<%= cityLayout.roadStroke %>" stroke-linecap="round" stroke-linejoin="round">
+          <% cityLayout.spokes.forEach((spoke) => { %>
+            <path d="<%= spoke.path %>" />
+          <% }) %>
+          <path d="<%= cityLayout.ringRoad.path %>" />
+          <% cityLayout.downtownRoads.forEach((road) => { %>
+            <path d="<%= road.path %>" />
+          <% }) %>
+        </g>
+
+        <g fill="none" stroke="#2B4269" stroke-width="1.8" stroke-dasharray="10 12">
+          <% cityLayout.spokes.forEach((spoke) => { %>
+            <path d="<%= spoke.path %>" />
+          <% }) %>
+          <path d="<%= cityLayout.ringRoad.path %>" />
+          <% cityLayout.downtownRoads.forEach((road) => { %>
+            <path d="<%= road.path %>" />
+          <% }) %>
+        </g>
+      <% } else { %>
       <g fill="none" stroke="#182740" stroke-width="<%= cityLayout.roadStroke %>" stroke-linecap="round" stroke-linejoin="round">
         <line x1="<%= cityLayout.outposts['outpost-west'].x %>" y1="<%= cityLayout.center.y %>" x2="<%= cityLayout.outposts['outpost-east'].x %>" y2="<%= cityLayout.center.y %>" />
         <line x1="<%= cityLayout.center.x %>" y1="<%= cityLayout.outposts['outpost-north'].y %>" x2="<%= cityLayout.center.x %>" y2="<%= cityLayout.outposts['outpost-south'].y %>" />
@@ -196,6 +253,7 @@
         <line x1="<%= dx + 1300 %>" y1="<%= cityLayout.ringRoad.top %>" x2="<%= dx + 1330 %>" y2="<%= cityLayout.ringRoad.bottom %>" />
         <line x1="<%= dx + 420 %>" y1="<%= dy + 740 %>" x2="<%= dx + 420 %>" y2="<%= cityLayout.ringRoad.bottom %>" />
       </g>
+      <% } %>
 
       <!-- Colony main streets & cross lanes forming blocks, each end with a turning circle -->
       <g id="city-colony-streets">
@@ -245,6 +303,7 @@
         <% }) %>
       </g>
 
+      <% if (!isProcedural) { %>
       <!-- Gentle animated car lights along the main highways -->
       <g fill="none" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
         <line x1="<%= cityLayout.outposts['outpost-west'].x %>" y1="<%= cityLayout.center.y - 5 %>" x2="<%= cityLayout.outposts['outpost-east'].x %>" y2="<%= cityLayout.center.y - 5 %>" stroke="#00F0FF" stroke-opacity="0.7" class="city-car-east" />
@@ -252,6 +311,7 @@
         <line x1="<%= cityLayout.center.x - 5 %>" y1="<%= cityLayout.outposts['outpost-north'].y %>" x2="<%= cityLayout.center.x - 5 %>" y2="<%= cityLayout.outposts['outpost-south'].y %>" stroke="#00F0FF" stroke-opacity="0.55" class="city-car-south" />
         <line x1="<%= cityLayout.center.x + 5 %>" y1="<%= cityLayout.outposts['outpost-north'].y %>" x2="<%= cityLayout.center.x + 5 %>" y2="<%= cityLayout.outposts['outpost-south'].y %>" stroke="#E2E8F0" stroke-opacity="0.45" class="city-car-north" />
       </g>
+      <% } %>
 
       <!-- Trees -->
       <g id="city-trees" aria-hidden="true">
