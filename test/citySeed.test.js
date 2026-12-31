@@ -2,12 +2,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const ejs = require('ejs');
+const express = require('express');
+const expressLayouts = require('express-ejs-layouts');
 const { CITY, LOCATIONS } = require('../game/world/claudetown');
 const { buildResidentialLocations, houseMapLabel } = require('../game/world/residential');
 const { computeCityLayout } = require('../game/world/mapLayout');
-const { minDistToPolyline, pointInsideRing } = require('../game/world/cityProcedural');
+const {
+  PROC_LANDMARK_R,
+  minDistToPolyline,
+  polyToPolyDist,
+  pointInsideRing,
+} = require('../game/world/cityProcedural');
 
 const CITY_IDS = [
   'neon-bay',
@@ -96,9 +104,145 @@ function assertProceduralInvariants(layout, cityId, expectedHouseCount) {
     assert.ok(pointInsideRing(d, layout.ringRoad), `${cityId}: landmark ${d.id} outside ring road`);
   }
 
-  // Empty plots + occupied houses equal total colony capacity
+  // Empty plots + occupied houses equal total colony capacity, and capacity >= 120
   const totalCapacity = layout.colonies.reduce((sum, c) => sum + c.capacity, 0);
   assert.equal(layout.houses.length + layout.emptyPlots.length, totalCapacity);
+  assert.ok(totalCapacity >= 120, `${cityId}: capacity ${totalCapacity} < 120`);
+
+  // Requirement 1: colony main streets, cross lanes, and turning circles stay inside map and
+  // never cross river, spokes, ring road (except main street start), other colonies, or landmarks
+  for (let i = 0; i < layout.colonies.length; i += 1) {
+    const col = layout.colonies[i];
+    for (const lane of col.lanes) {
+      for (const pt of lane.points) {
+        assert.ok(
+          pt.x - streetHalf >= 0 && pt.x + streetHalf <= W && pt.y - streetHalf >= 0 && pt.y + streetHalf <= H,
+          `${cityId}: ${col.id} lane ${lane.index} out of bounds`
+        );
+      }
+
+      assert.ok(
+        polyToPolyDist(lane.points, false, layout.riverPoints, false) >= layout.riverBounds.halfWidth + streetHalf,
+        `${cityId}: ${col.id} lane ${lane.index} crosses river`
+      );
+      for (const s of layout.spokes) {
+        assert.ok(
+          polyToPolyDist(lane.points, false, s.points, false) >= roadHalf + streetHalf,
+          `${cityId}: ${col.id} lane ${lane.index} crosses ${s.id}`
+        );
+      }
+
+      const ringCheckPts = lane.kind === 'main' ? lane.points.slice(1) : lane.points;
+      for (const pt of ringCheckPts) {
+        assert.equal(
+          pointInsideRing(pt, layout.ringRoad),
+          false,
+          `${cityId}: ${col.id} lane ${lane.index} enters ring road`
+        );
+      }
+      if (ringCheckPts.length >= 2) {
+        assert.ok(
+          polyToPolyDist(ringCheckPts, false, layout.ringRoad.points, true) >= roadHalf + streetHalf,
+          `${cityId}: ${col.id} lane ${lane.index} crosses ring road`
+        );
+      }
+
+      for (const d of layout.downtown) {
+        assert.ok(
+          minDistToPolyline(d, lane.points, false) >= PROC_LANDMARK_R + streetHalf,
+          `${cityId}: ${col.id} lane ${lane.index} passes over landmark ${d.id}`
+        );
+      }
+
+      for (const tc of lane.turningCircles) {
+        assert.ok(
+          tc.x - tc.r >= 0 && tc.x + tc.r <= W && tc.y - tc.r >= 0 && tc.y + tc.r <= H,
+          `${cityId}: ${col.id} turning circle out of bounds`
+        );
+        assert.equal(
+          pointInsideRing(tc, layout.ringRoad),
+          false,
+          `${cityId}: ${col.id} turning circle inside ring road`
+        );
+        assert.ok(
+          minDistToPolyline(tc, layout.riverPoints, false) >= layout.riverBounds.halfWidth + tc.r,
+          `${cityId}: ${col.id} turning circle overlaps river`
+        );
+        assert.ok(
+          minDistToPolyline(tc, layout.ringRoad.points, true) >= roadHalf + tc.r,
+          `${cityId}: ${col.id} turning circle overlaps ring road`
+        );
+        for (const s of layout.spokes) {
+          assert.ok(
+            minDistToPolyline(tc, s.points, false) >= roadHalf + tc.r,
+            `${cityId}: ${col.id} turning circle overlaps ${s.id}`
+          );
+        }
+        for (const d of layout.downtown) {
+          assert.ok(
+            Math.hypot(tc.x - d.x, tc.y - d.y) >= PROC_LANDMARK_R + tc.r,
+            `${cityId}: ${col.id} turning circle overlaps landmark ${d.id}`
+          );
+        }
+      }
+
+      for (let j = i + 1; j < layout.colonies.length; j += 1) {
+        const otherCol = layout.colonies[j];
+        for (const otherLane of otherCol.lanes) {
+          assert.ok(
+            polyToPolyDist(lane.points, false, otherLane.points, false) >= layout.sideStreetStroke,
+            `${cityId}: ${col.id} lane ${lane.index} crosses ${otherCol.id} lane ${otherLane.index}`
+          );
+          for (const tc of lane.turningCircles) {
+            assert.ok(
+              minDistToPolyline(tc, otherLane.points, false) >= tc.r + streetHalf,
+              `${cityId}: ${col.id} turning circle hits ${otherCol.id} lane ${otherLane.index}`
+            );
+            for (const otc of otherLane.turningCircles) {
+              assert.ok(
+                Math.hypot(tc.x - otc.x, tc.y - otc.y) >= tc.r + otc.r,
+                `${cityId}: ${col.id} turning circle overlaps ${otherCol.id} turning circle`
+              );
+            }
+          }
+          for (const otc of otherLane.turningCircles) {
+            assert.ok(
+              minDistToPolyline(otc, lane.points, false) >= otc.r + streetHalf,
+              `${cityId}: ${otherCol.id} turning circle hits ${col.id} lane ${lane.index}`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Requirement 2: landmarks never overlap river or each other; downtown roads skip non-endpoint landmarks
+  for (let i = 0; i < layout.downtown.length; i += 1) {
+    const a = layout.downtown[i];
+    assert.ok(
+      minDistToPolyline(a, layout.riverPoints, false) >= layout.riverBounds.halfWidth + PROC_LANDMARK_R,
+      `${cityId}: landmark ${a.id} overlaps river`
+    );
+    for (let j = i + 1; j < layout.downtown.length; j += 1) {
+      const b = layout.downtown[j];
+      assert.ok(
+        Math.hypot(a.x - b.x, a.y - b.y) >= 80,
+        `${cityId}: landmarks ${a.id} and ${b.id} overlap`
+      );
+    }
+  }
+  for (const r of layout.downtownRoads) {
+    const startPt = r.points[0];
+    const endPt = r.points[r.points.length - 1];
+    for (const d of layout.downtown) {
+      if (d.kind === 'outpost') continue;
+      if ((d.x === startPt.x && d.y === startPt.y) || (d.x === endPt.x && d.y === endPt.y)) continue;
+      assert.ok(
+        minDistToPolyline(d, r.points, false) >= PROC_LANDMARK_R + roadHalf,
+        `${cityId}: downtown road ${r.id} passes through landmark ${d.id}`
+      );
+    }
+  }
 
   // No overlaps and everything inside viewBox for all plots
   const allPlots = [...layout.houses, ...layout.emptyPlots];
@@ -348,4 +492,104 @@ test('city-map.ejs renders a procedural city cleanly', async () => {
   assert.ok(html.includes(layout.ringRoad.path));
   assert.ok(html.includes(layout.spokes[0].path));
   assert.ok(html.includes(layout.downtownRoads[0].path));
+});
+
+function httpGetWithHost(port, urlPath, hostHeader) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: urlPath,
+        method: 'GET',
+        headers: { Host: hostHeader },
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk) => { body += chunk; });
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('GET /city?preview=<id> works only on localhost with valid id and performs no DB writes', async () => {
+  const dbPath = require.resolve('../config/db');
+  const controllerPath = require.resolve('../controllers/cityController');
+  const routesPath = require.resolve('../routes/cityRoutes');
+  const savedDb = require.cache[dbPath];
+  const savedController = require.cache[controllerPath];
+  const savedRoutes = require.cache[routesPath];
+
+  require.cache[dbPath] = {
+    id: dbPath,
+    filename: dbPath,
+    loaded: true,
+    exports: {
+      query: async (sql) => {
+        if (/^\s*(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE)\b/i.test(sql)) {
+          throw new Error(`Unexpected DB write query: ${sql}`);
+        }
+        return { rows: [{ id: 1, username: 'Tester' }] };
+      },
+      pool: { on: () => {} },
+    },
+  };
+  delete require.cache[controllerPath];
+  delete require.cache[routesPath];
+
+  const cityRoutes = require('../routes/cityRoutes');
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.use(expressLayouts);
+  app.set('layout', 'layout');
+  app.use((req, res, next) => {
+    req.session = { userId: 1, username: 'Tester' };
+    res.locals.csrfToken = 'test-csrf-token';
+    next();
+  });
+  app.use('/', cityRoutes);
+
+  const server = await new Promise((resolve) => {
+    const srv = app.listen(0, '127.0.0.1', () => resolve(srv));
+  });
+
+  try {
+    const { port } = server.address();
+    const expectedNeon = computeCityLayout(
+      LOCATIONS,
+      buildResidentialLocations([{ id: 1, username: 'Tester' }], 1),
+      'neon-bay'
+    );
+
+    const localValid = await httpGetWithHost(port, '/city?preview=neon-bay', 'localhost');
+    assert.equal(localValid.status, 200);
+    assert.ok(localValid.body.includes('city-downtown-blocks'));
+    assert.ok(localValid.body.includes(expectedNeon.ringRoad.path));
+
+    const remoteHost = await httpGetWithHost(port, '/city?preview=neon-bay', 'example.com');
+    assert.equal(remoteHost.status, 200);
+    assert.equal(remoteHost.body.includes('city-downtown-blocks'), false);
+    assert.ok(remoteHost.body.includes('Claude Town'));
+
+    const invalidChars = await httpGetWithHost(port, '/city?preview=Bad_ID!', 'localhost');
+    assert.equal(invalidChars.status, 200);
+    assert.equal(invalidChars.body.includes('city-downtown-blocks'), false);
+
+    const tooLongId = 'a'.repeat(31);
+    const tooLong = await httpGetWithHost(port, `/city?preview=${tooLongId}`, 'localhost');
+    assert.equal(tooLong.status, 200);
+    assert.equal(tooLong.body.includes('city-downtown-blocks'), false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (savedDb) require.cache[dbPath] = savedDb;
+    else delete require.cache[dbPath];
+    if (savedController) require.cache[controllerPath] = savedController;
+    else delete require.cache[controllerPath];
+    if (savedRoutes) require.cache[routesPath] = savedRoutes;
+    else delete require.cache[routesPath];
+  }
 });

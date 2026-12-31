@@ -6,12 +6,70 @@ const {
   generateColoniesAndSlotOrder,
 } = require('./colonies');
 
-const PROC_MAP_WIDTH = 4200;
-const PROC_MAP_HEIGHT = 3200;
+const PROC_MAP_WIDTH = 4800;
+const PROC_MAP_HEIGHT = 3650;
 const PROC_ROAD_STROKE = 20;
 const PROC_SIDE_STREET_STROKE = 12;
 const PROC_TURNING_CIRCLE_R = 18;
 const PROC_PLOT_R = 26;
+const PROC_LANDMARK_R = 36;
+const PROC_LANDMARK_MIN_DIST = 92;
+
+function orient2d(ax, ay, bx, by, cx, cy) {
+  return (by - ay) * (cx - bx) - (bx - ax) * (cy - by);
+}
+
+function pointOnSeg(ax, ay, bx, by, px, py) {
+  return (
+    px <= Math.max(ax, bx) + 1e-6 &&
+    px + 1e-6 >= Math.min(ax, bx) &&
+    py <= Math.max(ay, by) + 1e-6 &&
+    py + 1e-6 >= Math.min(ay, by)
+  );
+}
+
+function segmentsIntersect(a, b, c, d) {
+  const o1 = orient2d(a.x, a.y, b.x, b.y, c.x, c.y);
+  const o2 = orient2d(a.x, a.y, b.x, b.y, d.x, d.y);
+  const o3 = orient2d(c.x, c.y, d.x, d.y, a.x, a.y);
+  const o4 = orient2d(c.x, c.y, d.x, d.y, b.x, b.y);
+  if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) {
+    return true;
+  }
+  if (Math.abs(o1) < 1e-6 && pointOnSeg(a.x, a.y, b.x, b.y, c.x, c.y)) return true;
+  if (Math.abs(o2) < 1e-6 && pointOnSeg(a.x, a.y, b.x, b.y, d.x, d.y)) return true;
+  if (Math.abs(o3) < 1e-6 && pointOnSeg(c.x, c.y, d.x, d.y, a.x, a.y)) return true;
+  if (Math.abs(o4) < 1e-6 && pointOnSeg(c.x, c.y, d.x, d.y, b.x, b.y)) return true;
+  return false;
+}
+
+function segToSegDist(a, b, c, d) {
+  if (segmentsIntersect(a, b, c, d)) return 0;
+  return Math.min(
+    distPointToSeg(a.x, a.y, c.x, c.y, d.x, d.y),
+    distPointToSeg(b.x, b.y, c.x, c.y, d.x, d.y),
+    distPointToSeg(c.x, c.y, a.x, a.y, b.x, b.y),
+    distPointToSeg(d.x, d.y, a.x, a.y, b.x, b.y)
+  );
+}
+
+function polyToPolyDist(polyA, closedA, polyB, closedB) {
+  const nA = closedA ? polyA.length : polyA.length - 1;
+  const nB = closedB ? polyB.length : polyB.length - 1;
+  let min = Infinity;
+  for (let i = 0; i < nA; i += 1) {
+    const a = polyA[i];
+    const b = polyA[(i + 1) % polyA.length];
+    for (let j = 0; j < nB; j += 1) {
+      const c = polyB[j];
+      const d = polyB[(j + 1) % polyB.length];
+      const dist = segToSegDist(a, b, c, d);
+      if (dist === 0) return 0;
+      if (dist < min) min = dist;
+    }
+  }
+  return min;
+}
 
 function distPointToSeg(px, py, x1, y1, x2, y2) {
   const dx = x2 - x1;
@@ -74,8 +132,8 @@ function streetLocalOffset(u, length, bend) {
 function buildProceduralRing(rng) {
   const cx = Math.round(PROC_MAP_WIDTH / 2 + randRange(rng, -90, 90));
   const cy = Math.round(PROC_MAP_HEIGHT / 2 + randRange(rng, -70, 70));
-  const rx = Math.round(randRange(rng, 680, 800));
-  const ry = Math.round(randRange(rng, 510, 600));
+  const rx = Math.round(randRange(rng, 780, 900));
+  const ry = Math.round(randRange(rng, 590, 680));
   const rot = randRange(rng, -0.22, 0.22);
   const a2 = randRange(rng, -0.07, 0.07);
   const p2 = randRange(rng, 0, Math.PI * 2);
@@ -276,6 +334,7 @@ function buildDowntownLandmarksAndRoads(rng, ring, river, downtownInput) {
   for (const loc of ordered) {
     let chosen = null;
     const isHub = loc.id === 'town-hall';
+    const riverClear = river.halfWidth + PROC_LANDMARK_R + 6;
     for (let attempt = 0; attempt < 400; attempt += 1) {
       const distFactor = isHub ? randRange(rng, 0, 0.22) : randRange(rng, 0.22, 0.78);
       const angle = randRange(rng, 0, Math.PI * 2);
@@ -285,26 +344,29 @@ function buildDowntownLandmarksAndRoads(rng, ring, river, downtownInput) {
       };
       if (!pointInsideRing(cand, ring)) continue;
       if (minDistToPolyline(cand, ring.points, true) < 88) continue;
-      if (minDistToPolyline(cand, river.points) < river.halfWidth + 56) continue;
-      const minSpacing = attempt < 250 ? 128 : 104;
+      if (minDistToPolyline(cand, river.points) < riverClear) continue;
+      const minSpacing = attempt < 250 ? 128 : PROC_LANDMARK_MIN_DIST;
       if (placed.some((p) => Math.hypot(p.x - cand.x, p.y - cand.y) < minSpacing)) continue;
       chosen = cand;
       break;
     }
 
     if (!chosen) {
-      // Deterministic spiral fallback guaranteed inside the ring
-      for (let r = 0; r < ring.ry; r += 28) {
+      // Deterministic spiral fallback enforcing ring, river, and landmark clearance
+      for (let r = 0; r < ring.ry; r += 24) {
         let found = false;
-        for (let a = 0; a < 16; a += 1) {
-          const theta = (a / 16) * Math.PI * 2;
+        for (let a = 0; a < 24; a += 1) {
+          const theta = (a / 24) * Math.PI * 2;
           const cand = {
             x: Math.round(ring.cx + Math.cos(theta) * r * 1.2),
             y: Math.round(ring.cy + Math.sin(theta) * r),
           };
           if (!pointInsideRing(cand, ring)) continue;
           if (minDistToPolyline(cand, ring.points, true) < 62) continue;
-          if (placed.some((p) => Math.hypot(p.x - cand.x, p.y - cand.y) < 90)) continue;
+          if (minDistToPolyline(cand, river.points) < riverClear) continue;
+          if (placed.some((p) => Math.hypot(p.x - cand.x, p.y - cand.y) < PROC_LANDMARK_MIN_DIST)) {
+            continue;
+          }
           chosen = cand;
           found = true;
           break;
@@ -313,39 +375,121 @@ function buildDowntownLandmarksAndRoads(rng, ring, river, downtownInput) {
       }
     }
 
+    if (!chosen) {
+      // Full fine-grid fallback inside the ring road, still enforcing river & landmark separation
+      const step = 20;
+      for (let y = Math.floor(ring.top + 56); y <= Math.ceil(ring.bottom - 56) && !chosen; y += step) {
+        for (let x = Math.floor(ring.left + 56); x <= Math.ceil(ring.right - 56); x += step) {
+          const cand = { x, y };
+          if (!pointInsideRing(cand, ring)) continue;
+          if (minDistToPolyline(cand, ring.points, true) < 52) continue;
+          if (minDistToPolyline(cand, river.points) < riverClear) continue;
+          if (placed.some((p) => Math.hypot(p.x - cand.x, p.y - cand.y) < PROC_LANDMARK_MIN_DIST)) {
+            continue;
+          }
+          chosen = cand;
+          break;
+        }
+      }
+    }
+
+    if (!chosen) {
+      throw new Error(`Could not place landmark ${loc.id} without overlapping river or landmarks`);
+    }
+
     placed.push({
       ...loc,
-      x: chosen ? chosen.x : ring.cx,
-      y: chosen ? chosen.y : ring.cy,
+      x: chosen.x,
+      y: chosen.y,
     });
   }
 
-  // Build connected downtown road graph: MST over landmarks + 4 links out to the ring road
+  // Helper: verify a road polyline never passes over any non-endpoint landmark
+  const dtClearDist = PROC_LANDMARK_R + PROC_ROAD_STROKE / 2 + 2;
+  const polylineClearOfLandmarks = (pts, startLoc, endLoc) => {
+    for (const lm of placed) {
+      if (startLoc && lm.x === startLoc.x && lm.y === startLoc.y) continue;
+      if (endLoc && lm.x === endLoc.x && lm.y === endLoc.y) continue;
+      if (minDistToPolyline(lm, pts, false) < dtClearDist) return false;
+    }
+    return true;
+  };
+
+  // Helper: try direct segment first, else route around blocking landmark with a perpendicular dogleg
+  const routeEdge = (pA, pB, startLoc, endLoc) => {
+    const direct = [
+      { x: pA.x, y: pA.y },
+      { x: pB.x, y: pB.y },
+    ];
+    if (polylineClearOfLandmarks(direct, startLoc, endLoc)) return direct;
+
+    const midX = (pA.x + pB.x) / 2;
+    const midY = (pA.y + pB.y) / 2;
+    const dx = pB.x - pA.x;
+    const dy = pB.y - pA.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    for (const offset of [70, -70, 110, -110, 155, -155, 200, -200]) {
+      const wp = {
+        x: Number((midX + nx * offset).toFixed(1)),
+        y: Number((midY + ny * offset).toFixed(1)),
+      };
+      const bent = [
+        { x: pA.x, y: pA.y },
+        wp,
+        { x: pB.x, y: pB.y },
+      ];
+      if (polylineClearOfLandmarks(bent, startLoc, endLoc)) return bent;
+    }
+    return null;
+  };
+
+  // Build connected downtown road graph: MST over landmarks (preferring unobstructed edges) + 4 ring links
   const downtownRoads = [];
   if (placed.length > 0) {
     const inTree = new Set([0]);
-    const edges = [];
+    const roadPolylines = [];
     while (inTree.size < placed.length) {
-      let bestA = -1;
-      let bestB = -1;
-      let bestD = Infinity;
+      let bestClear = null;
+      let bestFallback = null;
       for (const a of inTree) {
         for (let b = 0; b < placed.length; b += 1) {
           if (inTree.has(b)) continue;
-          const d = Math.hypot(placed[a].x - placed[b].x, placed[a].y - placed[b].y);
-          if (d < bestD) {
-            bestD = d;
-            bestA = a;
-            bestB = b;
+          const pA = placed[a];
+          const pB = placed[b];
+          const d = Math.hypot(pA.x - pB.x, pA.y - pB.y);
+          const direct = [
+            { x: pA.x, y: pA.y },
+            { x: pB.x, y: pB.y },
+          ];
+          if (polylineClearOfLandmarks(direct, pA, pB)) {
+            if (!bestClear || d < bestClear.d) {
+              bestClear = { b, d, pts: direct };
+            }
+          } else if (!bestFallback || d < bestFallback.d) {
+            bestFallback = { a, b, d };
           }
         }
       }
-      if (bestA === -1 || bestB === -1) break;
-      inTree.add(bestB);
-      edges.push([placed[bestA], placed[bestB]]);
+      if (bestClear) {
+        inTree.add(bestClear.b);
+        roadPolylines.push(bestClear.pts);
+      } else if (bestFallback) {
+        const pA = placed[bestFallback.a];
+        const pB = placed[bestFallback.b];
+        const routed = routeEdge(pA, pB, pA, pB) || [
+          { x: pA.x, y: pA.y },
+          { x: pB.x, y: pB.y },
+        ];
+        inTree.add(bestFallback.b);
+        roadPolylines.push(routed);
+      } else {
+        break;
+      }
     }
 
-    // Connect 4 outer landmarks (one per quadrant) directly to the ring road
+    // Connect 4 outer landmarks (one per quadrant) to the ring road without passing through another landmark
     const quadrants = [
       (p) => p.x < ring.cx && p.y < ring.cy,
       (p) => p.x >= ring.cx && p.y < ring.cy,
@@ -354,25 +498,30 @@ function buildDowntownLandmarksAndRoads(rng, ring, river, downtownInput) {
     ];
     for (const testFn of quadrants) {
       const candidates = placed.filter(testFn);
-      const pool = candidates.length ? candidates : placed;
-      let farthest = pool[0];
-      let bestD = -1;
-      for (const p of pool) {
-        const d = Math.hypot(p.x - ring.cx, p.y - ring.cy);
-        if (d > bestD) {
-          bestD = d;
-          farthest = p;
+      const pool = (candidates.length ? candidates : placed)
+        .slice()
+        .sort((a, b) => Math.hypot(b.x - ring.cx, b.y - ring.cy) - Math.hypot(a.x - ring.cx, a.y - ring.cy));
+      let chosenPts = null;
+      for (const lm of pool) {
+        const ringByDist = ring.points
+          .slice()
+          .sort((a, b) => Math.hypot(a.x - lm.x, a.y - lm.y) - Math.hypot(b.x - lm.x, b.y - lm.y));
+        for (const rPt of ringByDist.slice(0, 12)) {
+          const routed = routeEdge(lm, rPt, lm, null);
+          if (routed) {
+            chosenPts = routed;
+            break;
+          }
         }
+        if (chosenPts) break;
       }
-      edges.push([farthest, closestRingPoint(ring, farthest)]);
+      if (chosenPts) {
+        roadPolylines.push(chosenPts);
+      }
     }
 
-    for (let i = 0; i < edges.length; i += 1) {
-      const [pA, pB] = edges[i];
-      const pts = [
-        { x: pA.x, y: pA.y },
-        { x: pB.x, y: pB.y },
-      ];
+    for (let i = 0; i < roadPolylines.length; i += 1) {
+      const pts = roadPolylines[i];
       downtownRoads.push({
         id: `dt-road-${i}`,
         points: pts,
@@ -456,6 +605,15 @@ function makePreset(variant) {
       ],
     };
   }
+  if (variant === 'mini') {
+    return {
+      mainLen: 468,
+      spinePlotUs: [108, 198],
+      crossLanes: [
+        { u: 332, halfSpan: 124, sides: [-1, 1], plotVs: [-86, 86] },
+      ],
+    };
+  }
   return {
     mainLen: 454,
     spinePlotUs: [108, 370],
@@ -481,18 +639,20 @@ function estimatePlotPointsForCandidate(anchor, angle, preset) {
   const pts = [];
   const lanes = [];
 
-  // Envelope across both extreme bends (-20, +20) from colonies.js so inter-colony clearance
-  // holds regardless of which random bend colonies.js chooses.
+  // Envelope across both extreme bends (-20, +20) from colonies.js so inter-colony,
+  // river, spoke, ring, and landmark clearance holds regardless of the chosen bend.
+  // Use the same step counts (12 / 8) as the emitted geometry.
   const bends = [-20, 20];
   let endCenter = anchor;
   for (const bend of bends) {
     const mainPts = [];
-    const mainSteps = 10;
+    const mainSteps = 12;
     for (let i = 0; i <= mainSteps; i += 1) {
       const u = (preset.mainLen * i) / mainSteps;
       mainPts.push(localToWorld(anchor, angle, u, streetLocalOffset(u, preset.mainLen, bend)));
     }
     lanes.push({
+      kind: 'main',
       points: mainPts,
       turningCircles: [{ x: mainPts[mainPts.length - 1].x, y: mainPts[mainPts.length - 1].y, r: PROC_TURNING_CIRCLE_R }],
     });
@@ -501,11 +661,13 @@ function estimatePlotPointsForCandidate(anchor, angle, preset) {
     for (const lane of preset.crossLanes) {
       const jv = streetLocalOffset(lane.u, preset.mainLen, bend);
       const lPts = [];
-      for (let i = 0; i <= 6; i += 1) {
-        const v = -lane.halfSpan + (lane.halfSpan * 2 * i) / 6;
+      const steps = 8;
+      for (let i = 0; i <= steps; i += 1) {
+        const v = -lane.halfSpan + (lane.halfSpan * 2 * i) / steps;
         lPts.push(localToWorld(anchor, angle, lane.u, jv + v));
       }
       lanes.push({
+        kind: 'cross',
         points: lPts,
         turningCircles: [
           { x: lPts[0].x, y: lPts[0].y, r: PROC_TURNING_CIRCLE_R - 2 },
@@ -574,11 +736,73 @@ function isCandidateClear(cand, { ring, river, spokes, downtown, acceptedPlots, 
     }
   }
 
+  // Strictly validate EVERY colony lane and turning circle against map bounds, river, spokes,
+  // ring road (excluding the main street's start at the ring anchor), landmarks, and other colonies.
   for (const lane of cand.lanes) {
+    for (const pt of lane.points) {
+      if (pt.x - streetHalf < 8 || pt.x + streetHalf > PROC_MAP_WIDTH - 8) return false;
+      if (pt.y - streetHalf < 8 || pt.y + streetHalf > PROC_MAP_HEIGHT - 8) return false;
+    }
+
+    if (polyToPolyDist(lane.points, false, river.points, false) < river.halfWidth + streetHalf + 2) {
+      return false;
+    }
+    for (const s of spokes) {
+      if (polyToPolyDist(lane.points, false, s.points, false) < roadHalf + streetHalf + 2) {
+        return false;
+      }
+    }
+
+    const ringCheckPts = lane.kind === 'main' ? lane.points.slice(1) : lane.points;
+    for (const pt of ringCheckPts) {
+      if (pointInsideRing(pt, ring)) return false;
+    }
+    if (
+      ringCheckPts.length >= 2 &&
+      polyToPolyDist(ringCheckPts, false, ring.points, true) < roadHalf + streetHalf + 2
+    ) {
+      return false;
+    }
+
+    for (const d of downtown) {
+      if (minDistToPolyline(d, lane.points, false) < PROC_LANDMARK_R + streetHalf + 2) {
+        return false;
+      }
+    }
+
+    for (const tc of lane.turningCircles) {
+      if (tc.x - tc.r < 8 || tc.x + tc.r > PROC_MAP_WIDTH - 8) return false;
+      if (tc.y - tc.r < 8 || tc.y + tc.r > PROC_MAP_HEIGHT - 8) return false;
+      if (pointInsideRing(tc, ring)) return false;
+      if (minDistToPolyline(tc, river.points, false) < river.halfWidth + tc.r + 2) return false;
+      if (minDistToPolyline(tc, ring.points, true) < roadHalf + tc.r + 2) return false;
+      for (const s of spokes) {
+        if (minDistToPolyline(tc, s.points, false) < roadHalf + tc.r + 2) return false;
+      }
+      for (const d of downtown) {
+        if (Math.hypot(tc.x - d.x, tc.y - d.y) < PROC_LANDMARK_R + tc.r + 2) return false;
+      }
+    }
+
     for (const other of acceptedPlots) {
       if (minDistToPolyline(other, lane.points) < padR + streetHalf + 1) return false;
       for (const tc of lane.turningCircles) {
         if (Math.hypot(other.x - tc.x, other.y - tc.y) < padR + tc.r + 1) return false;
+      }
+    }
+
+    for (const otherLane of acceptedLanes) {
+      if (polyToPolyDist(lane.points, false, otherLane.points, false) < PROC_SIDE_STREET_STROKE + 2) {
+        return false;
+      }
+      for (const tc of lane.turningCircles) {
+        if (minDistToPolyline(tc, otherLane.points, false) < tc.r + streetHalf + 2) return false;
+        for (const otc of otherLane.turningCircles) {
+          if (Math.hypot(tc.x - otc.x, tc.y - otc.y) < tc.r + otc.r + 2) return false;
+        }
+      }
+      for (const otc of otherLane.turningCircles) {
+        if (minDistToPolyline(otc, lane.points, false) < otc.r + streetHalf + 2) return false;
       }
     }
   }
@@ -588,7 +812,7 @@ function isCandidateClear(cand, { ring, river, spokes, downtown, acceptedPlots, 
 
 function buildProceduralColonySpecs(rng, ring, river, spokes, downtown) {
   const targetCount = 10;
-  const presets = ['large', 'large', 'large', 'large', 'large', 'one', 'one', 'one', 'tight', 'tight'];
+  const presets = ['large', 'large', 'large', 'large', 'large', 'large', 'long', 'one', 'one', 'one'];
   // Deterministic shuffle of preset order per city
   for (let i = presets.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
@@ -603,15 +827,15 @@ function buildProceduralColonySpecs(rng, ring, river, spokes, downtown) {
   const acceptedLanes = [];
   const acceptedLabels = [];
 
-  const tryPlace = (presetOrder, targetSlots, angleWobble = 7) => {
+  const tryPlace = (presetOrder, targetSlots, angleWobble = 7, steps = 72) => {
     for (let slot = 0; slot < presetOrder.length && chosenSpecs.length < targetSlots; slot += 1) {
       const preferredTheta = baseShift + (slot / presetOrder.length) * Math.PI * 2;
-      const tryVariants = [presetOrder[slot], 'large', 'one', 'tight', 'long', 'compact'];
+      const tryVariants = [presetOrder[slot], 'large', 'long', 'one', 'tight', 'compact', 'mini'];
       let placed = false;
 
       const angleOffsets = [0];
-      for (let step = 1; step <= 72; step += 1) {
-        const delta = (step / 72) * Math.PI;
+      for (let step = 1; step <= steps; step += 1) {
+        const delta = (step / steps) * Math.PI;
         angleOffsets.push(delta, -delta);
       }
 
@@ -668,7 +892,7 @@ function buildProceduralColonySpecs(rng, ring, river, spokes, downtown) {
   while (capacityOf(chosenSpecs) < 122 && extraAttempts < 6) {
     extraAttempts += 1;
     const beforeCap = capacityOf(chosenSpecs);
-    tryPlace(['large', 'one', 'tight', 'long', 'compact'], chosenSpecs.length + 5, 0);
+    tryPlace(['large', 'long', 'one', 'tight', 'compact', 'mini'], chosenSpecs.length + 5, 0, 144);
     if (capacityOf(chosenSpecs) === beforeCap) break;
   }
 
@@ -1010,7 +1234,10 @@ module.exports = {
   PROC_SIDE_STREET_STROKE,
   PROC_TURNING_CIRCLE_R,
   PROC_PLOT_R,
+  PROC_LANDMARK_R,
   minDistToPolyline,
+  polyToPolyDist,
+  segmentsIntersect,
   pointInsideRing,
   computeProceduralCityLayout,
 };

@@ -8,6 +8,8 @@ const {
 } = require('../game/world/residential');
 const { computeCityLayout } = require('../game/world/mapLayout');
 
+const PREVIEW_ID_RE = /^[a-z0-9-]{1,30}$/;
+
 exports.getCityPage = async (req, res) => {
   let playerRows = [];
   const currentUserId = Number(req.session.userId);
@@ -34,11 +36,20 @@ exports.getCityPage = async (req, res) => {
     playerRows = [];
   }
 
+  const rawPreview = req.query && req.query.preview;
+  const isLocalhost = req.hostname === 'localhost';
+  const isValidPreview =
+    isLocalhost &&
+    typeof rawPreview === 'string' &&
+    PREVIEW_ID_RE.test(rawPreview);
+  const layoutSeed = isValidPreview ? rawPreview : CITY.name;
+  const cityMeta = isValidPreview ? { ...CITY, name: rawPreview } : CITY;
+
   const residential = buildResidentialLocations(playerRows, req.session.userId);
-  const cityLayout = computeCityLayout(LOCATIONS, residential, CITY.name);
+  const cityLayout = computeCityLayout(LOCATIONS, residential, layoutSeed);
 
   return res.render('city-map', {
-    city: CITY,
+    city: cityMeta,
     cityLayout,
     houseMapLabel,
   });

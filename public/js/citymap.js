@@ -59,15 +59,50 @@
   const listButtons = Array.from(document.querySelectorAll('[data-city-list-btn]'));
   const labelNodes = Array.from(document.querySelectorAll('.map-label'));
 
-  // Opening zoom shows Ring Road (1320px wide) + nearest colonies with >= 28px house icons at 1280px screen
-  const MIN_VIEW_W = 540;
-  const MAX_VIEW_W = Math.max(world.width, 3200);
-  const DEFAULT_VIEW_W = 1560;
-  const FOCUS_HOUSE_W = 980;
-  const FOCUS_DOWNTOWN_W = 1400;
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
+  function parseOpeningViewBox() {
+    if (mapSvg) {
+      const raw = (mapSvg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      if (
+        raw.length === 4 &&
+        raw.every(function (n) { return Number.isFinite(n); }) &&
+        raw[2] > 0 &&
+        raw[3] > 0
+      ) {
+        return { x: raw[0], y: raw[1], w: raw[2], h: raw[3] };
+      }
+    }
+    const fallbackW = Math.min(world.width, 1560);
+    const fallbackH = Math.min(world.height, 1200);
+    return {
+      x: center.x - fallbackW / 2,
+      y: center.y - fallbackH / 2,
+      w: fallbackW,
+      h: fallbackH,
+    };
+  }
+
+  // Derive zoom limits, pan bounds, and Reset target from the rendered city's size and opening viewBox
+  const openingBox = parseOpeningViewBox();
+  const openingCenter = {
+    x: openingBox.x + openingBox.w / 2,
+    y: openingBox.y + openingBox.h / 2,
+  };
+  const DEFAULT_VIEW_W = openingBox.w;
+  const MAX_VIEW_W = Math.max(world.width, DEFAULT_VIEW_W);
+  const MIN_VIEW_W = Math.min(
+    DEFAULT_VIEW_W,
+    Math.max(240, Math.round(world.width * (540 / 3200)))
+  );
+  const FOCUS_HOUSE_W = clamp(Math.round(world.width * (980 / 3200)), MIN_VIEW_W, MAX_VIEW_W);
+  const FOCUS_DOWNTOWN_W = clamp(Math.round(world.width * (1400 / 3200)), MIN_VIEW_W, MAX_VIEW_W);
+  const PAN_PAD = Math.round(Math.min(world.width, world.height) * (100 / 2400));
   const DRAG_THRESHOLD_PX = 6;
 
-  const view = { cx: center.x, cy: center.y, w: DEFAULT_VIEW_W };
+  const view = { cx: openingCenter.x, cy: openingCenter.y, w: DEFAULT_VIEW_W };
   let selectedId = null;
 
   const labelEntries = labelNodes.map(function (el) {
@@ -97,10 +132,6 @@
       return { left: 0, top: 0, width: 900, height: 640 };
     }
     return rect;
-  }
-
-  function clamp(val, min, max) {
-    return Math.max(min, Math.min(max, val));
   }
 
   function rectsOverlap(a, b, pad) {
@@ -180,10 +211,10 @@
     view.w = clamp(view.w, MIN_VIEW_W, MAX_VIEW_W);
     const h = view.w / aspect;
 
-    const minCx = Math.min(world.width / 2, view.w / 2 - 100);
-    const maxCx = Math.max(world.width / 2, world.width - view.w / 2 + 100);
-    const minCy = Math.min(world.height / 2, h / 2 - 100);
-    const maxCy = Math.max(world.height / 2, world.height - h / 2 + 100);
+    const minCx = Math.min(world.width / 2, view.w / 2 - PAN_PAD);
+    const maxCx = Math.max(world.width / 2, world.width - view.w / 2 + PAN_PAD);
+    const minCy = Math.min(world.height / 2, h / 2 - PAN_PAD);
+    const maxCy = Math.max(world.height / 2, world.height - h / 2 + PAN_PAD);
 
     view.cx = clamp(view.cx, minCx, maxCx);
     view.cy = clamp(view.cy, minCy, maxCy);
@@ -235,8 +266,8 @@
   }
 
   function resetToDowntown() {
-    view.cx = center.x;
-    view.cy = center.y;
+    view.cx = openingCenter.x;
+    view.cy = openingCenter.y;
     view.w = DEFAULT_VIEW_W;
     applyViewBox();
   }
