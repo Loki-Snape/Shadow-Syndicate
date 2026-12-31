@@ -3,27 +3,33 @@
   const dataEl = document.getElementById('city-locations-data');
   if (!root || !dataEl) return;
 
-  let dataset = { downtown: [], residential: [] };
+  let viewBox = { width: 1600, height: 900 };
+  let allLocations = [];
   try {
     const parsed = JSON.parse(dataEl.textContent || '{}');
     if (Array.isArray(parsed)) {
-      dataset = { downtown: parsed, residential: [] };
+      allLocations = parsed;
     } else if (parsed && typeof parsed === 'object') {
-      dataset = {
-        downtown: Array.isArray(parsed.downtown) ? parsed.downtown : [],
-        residential: Array.isArray(parsed.residential) ? parsed.residential : [],
-      };
+      if (
+        parsed.viewBox &&
+        typeof parsed.viewBox.width === 'number' &&
+        typeof parsed.viewBox.height === 'number'
+      ) {
+        viewBox = { width: parsed.viewBox.width, height: parsed.viewBox.height };
+      }
+      const downtown = Array.isArray(parsed.downtown) ? parsed.downtown : [];
+      const houses = Array.isArray(parsed.houses) ? parsed.houses : [];
+      allLocations = downtown.concat(houses);
     }
   } catch (err) {
     return;
   }
 
   const byId = new Map();
-  dataset.downtown.forEach(function (loc) {
-    byId.set(loc.id, { loc: loc, tab: 'downtown' });
-  });
-  dataset.residential.forEach(function (loc) {
-    byId.set(loc.id, { loc: loc, tab: 'residential' });
+  allLocations.forEach(function (loc) {
+    if (loc && typeof loc.id === 'string') {
+      byId.set(loc.id, loc);
+    }
   });
 
   const nameEl = document.getElementById('city-loc-name');
@@ -33,23 +39,10 @@
   const difficultyEl = document.getElementById('city-loc-difficulty');
   const blurbEl = document.getElementById('city-loc-blurb');
   const actionEl = document.getElementById('city-loc-action');
-  const listHeadingEl = document.getElementById('city-list-heading');
+  const mapPanel = document.getElementById('city-map-panel');
   const mapSvg = document.getElementById('city-map-svg');
-  const mapSection = mapSvg ? mapSvg.parentElement : null;
-
-  const tabs = Array.from(document.querySelectorAll('[data-district-tab]'));
-  const panels = {
-    downtown: document.getElementById('city-panel-downtown'),
-    residential: document.getElementById('city-panel-residential'),
-  };
   const markers = Array.from(document.querySelectorAll('[data-location-id]'));
   const listButtons = Array.from(document.querySelectorAll('[data-city-list-btn]'));
-
-  let activeTab = 'downtown';
-  const lastSelected = {
-    downtown: byId.has('omnidata') ? 'omnidata' : (dataset.downtown[0] && dataset.downtown[0].id) || null,
-    residential: byId.has('home') ? 'home' : (dataset.residential[0] && dataset.residential[0].id) || null,
-  };
 
   function fitShellHeight() {
     const nav = document.querySelector('nav');
@@ -133,11 +126,25 @@
     }
   }
 
-  function selectLocation(id) {
-    const entry = byId.get(id);
-    if (!entry) return;
-    const loc = entry.loc;
-    lastSelected[entry.tab] = id;
+  function scrollToLocation(loc) {
+    if (!mapPanel || !mapSvg || typeof loc.x !== 'number' || typeof loc.y !== 'number') {
+      return;
+    }
+    const svgRect = mapSvg.getBoundingClientRect();
+    const targetX = (loc.x / viewBox.width) * svgRect.width;
+    const targetY = (loc.y / viewBox.height) * svgRect.height;
+
+    if (mapPanel.scrollWidth > mapPanel.clientWidth) {
+      mapPanel.scrollLeft = Math.max(0, targetX - mapPanel.clientWidth / 2);
+    }
+    if (mapPanel.scrollHeight > mapPanel.clientHeight) {
+      mapPanel.scrollTop = Math.max(0, targetY - mapPanel.clientHeight / 2);
+    }
+  }
+
+  function selectLocation(id, shouldScroll) {
+    const loc = byId.get(id);
+    if (!loc) return;
 
     markers.forEach(function (marker) {
       const active = marker.getAttribute('data-location-id') === id;
@@ -156,94 +163,33 @@
       }
     });
 
-    if (
-      entry.tab === 'downtown' &&
-      typeof loc.x === 'number' &&
-      mapSection &&
-      mapSvg &&
-      mapSection.scrollWidth > mapSection.clientWidth
-    ) {
-      const svgWidth = mapSvg.getBoundingClientRect().width;
-      mapSection.scrollLeft = (loc.x / 1600) * svgWidth - mapSection.clientWidth / 2;
+    if (shouldScroll) {
+      scrollToLocation(loc);
     }
 
     renderDetail(loc);
   }
 
-  function setActiveTab(tabName, moveFocus) {
-    if (tabName !== 'downtown' && tabName !== 'residential') return;
-    activeTab = tabName;
-
-    tabs.forEach(function (tab) {
-      const isSelected = tab.getAttribute('data-district-tab') === activeTab;
-      tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      tab.setAttribute('tabindex', isSelected ? '0' : '-1');
-      if (isSelected) {
-        tab.classList.remove('border-transparent', 'text-slate-400', 'hover:text-slate-200');
-        tab.classList.add('border-[#00F0FF]', 'text-white');
-        if (moveFocus) tab.focus();
-      } else {
-        tab.classList.remove('border-[#00F0FF]', 'text-white');
-        tab.classList.add('border-transparent', 'text-slate-400', 'hover:text-slate-200');
-      }
-    });
-
-    if (panels.downtown) {
-      panels.downtown.classList.toggle('hidden', activeTab !== 'downtown');
-    }
-    if (panels.residential) {
-      panels.residential.classList.toggle('hidden', activeTab !== 'residential');
-    }
-
-    listButtons.forEach(function (btn) {
-      const btnTab = btn.getAttribute('data-tab');
-      btn.classList.toggle('hidden', btnTab !== activeTab);
-    });
-
-    if (listHeadingEl) {
-      listHeadingEl.textContent = activeTab === 'downtown' ? 'Downtown' : 'Residential';
-    }
-
-    const nextId = lastSelected[activeTab];
-    if (nextId) {
-      selectLocation(nextId);
+  function readHashLocationId() {
+    const raw = window.location.hash;
+    if (!raw || raw.length < 2) return null;
+    try {
+      const candidate = decodeURIComponent(raw.slice(1));
+      return byId.has(candidate) ? candidate : null;
+    } catch (err) {
+      return null;
     }
   }
-
-  tabs.forEach(function (tab, index) {
-    const tabName = tab.getAttribute('data-district-tab');
-    tab.addEventListener('click', function () {
-      setActiveTab(tabName, false);
-    });
-    tab.addEventListener('keydown', function (event) {
-      let targetIndex = null;
-      if (event.key === 'ArrowRight') {
-        targetIndex = (index + 1) % tabs.length;
-      } else if (event.key === 'ArrowLeft') {
-        targetIndex = (index - 1 + tabs.length) % tabs.length;
-      } else if (event.key === 'Home') {
-        targetIndex = 0;
-      } else if (event.key === 'End') {
-        targetIndex = tabs.length - 1;
-      }
-
-      if (targetIndex !== null) {
-        event.preventDefault();
-        const nextTabName = tabs[targetIndex].getAttribute('data-district-tab');
-        setActiveTab(nextTabName, true);
-      }
-    });
-  });
 
   markers.forEach(function (marker) {
     const id = marker.getAttribute('data-location-id');
     marker.addEventListener('click', function () {
-      selectLocation(id);
+      selectLocation(id, false);
     });
     marker.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        selectLocation(id);
+        selectLocation(id, false);
       }
     });
   });
@@ -251,12 +197,17 @@
   listButtons.forEach(function (btn) {
     const id = btn.getAttribute('data-city-list-btn');
     btn.addEventListener('click', function () {
-      selectLocation(id);
+      selectLocation(id, true);
     });
   });
 
   window.addEventListener('resize', fitShellHeight);
   fitShellHeight();
 
-  setActiveTab('downtown', false);
+  const initialId =
+    readHashLocationId() ||
+    (byId.has('omnidata') ? 'omnidata' : allLocations[0] && allLocations[0].id);
+  if (initialId) {
+    selectLocation(initialId, true);
+  }
 })();

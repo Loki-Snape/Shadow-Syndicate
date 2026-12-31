@@ -9,6 +9,7 @@ const {
   buildResidentialLocations,
   getResidentialLocation,
   truncateMapLabel,
+  houseMapLabel,
 } = require('../game/world/residential');
 
 test('has 5 ordinary houses with required fields and distinct names and blurbs', () => {
@@ -149,10 +150,23 @@ test('getResidentialLocation resolves static houses only', () => {
   assert.equal(getResidentialLocation('nope'), null);
 });
 
-test('truncateMapLabel truncates labels longer than 12 characters', () => {
+test('truncateMapLabel truncates labels longer than 16 characters', () => {
   assert.equal(truncateMapLabel('Your House'), 'Your House');
-  assert.equal(truncateMapLabel('123456789012'), '123456789012');
-  assert.equal(truncateMapLabel('1234567890123'), '12345678901…');
-  assert.equal(truncateMapLabel('1234567890123').length, 12);
-  assert.equal(truncateMapLabel('VeryLongPlayerName').length, 12);
+  assert.equal(truncateMapLabel('1234567890123456'), '1234567890123456');
+  assert.equal(truncateMapLabel('12345678901234567'), '123456789012345…');
+  assert.equal(truncateMapLabel('12345678901234567').length, 16);
+  assert.equal(truncateMapLabel('VeryLongPlayerName123').length, 16);
+});
+
+test('houseMapLabel drops [AI] suffix on map only and keeps full names on others', () => {
+  assert.equal(houseMapLabel({ kind: 'ai-house', name: 'Rook Loft [AI]' }), 'Rook Loft');
+  assert.equal(
+    houseMapLabel({ kind: 'ai-house', name: 'Very Long AI House Name [AI]' }),
+    'Very Long AI Ho…'
+  );
+  assert.equal(
+    houseMapLabel({ kind: 'player-house', name: 'PlayerOne [AI]' }),
+    'PlayerOne [AI]'
+  );
+  assert.equal(houseMapLabel({ kind: 'home', name: 'Your House' }), 'Your House');
 });

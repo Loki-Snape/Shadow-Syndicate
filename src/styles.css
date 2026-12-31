@@ -339,9 +339,6 @@
 
 #cb-overlay.hidden,
 #pg-overlay.hidden,
-#pg-result.hidden,
-.city-list-btn.hidden,
-#city-panel-downtown.hidden,
-#city-panel-residential.hidden {
+#pg-result.hidden {
   display: none;
 }

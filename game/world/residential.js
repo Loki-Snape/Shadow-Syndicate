@@ -1,6 +1,6 @@
 const MAX_PLAYER_HOUSES = 74;
-const HOUSES_PER_ROW = 8;
-const MAX_MAP_LABEL_LENGTH = 12;
+const HOUSES_PER_ROW = 10;
+const MAX_MAP_LABEL_LENGTH = 16;
 
 const HOME_HOUSE = {
   id: 'home',
@@ -204,6 +204,15 @@ function truncateMapLabel(name, maxLength = MAX_MAP_LABEL_LENGTH) {
   return `${str.slice(0, maxLength - 1)}…`;
 }
 
+function houseMapLabel(loc, maxLength = MAX_MAP_LABEL_LENGTH) {
+  const rawName = loc && typeof loc.name === 'string' ? loc.name : '';
+  const displayName =
+    loc && loc.kind === 'ai-house'
+      ? rawName.replace(/\s*\[AI\]\s*$/, '')
+      : rawName;
+  return truncateMapLabel(displayName, maxLength);
+}
+
 module.exports = {
   MAX_PLAYER_HOUSES,
   HOUSES_PER_ROW,
@@ -216,4 +225,5 @@ module.exports = {
   buildResidentialLocations,
   getResidentialLocation,
   truncateMapLabel,
+  houseMapLabel,
 };

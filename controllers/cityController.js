@@ -2,11 +2,11 @@ const db = require('../config/db');
 const { CITY, LOCATIONS, getLocation, sceneFor } = require('../game/world/claudetown');
 const {
   MAX_PLAYER_HOUSES,
-  HOUSES_PER_ROW,
   buildResidentialLocations,
   getResidentialLocation,
-  truncateMapLabel,
+  houseMapLabel,
 } = require('../game/world/residential');
+const { computeCityLayout } = require('../game/world/mapLayout');
 
 exports.getCityPage = async (req, res) => {
   let playerRows = [];
@@ -22,13 +22,12 @@ exports.getCityPage = async (req, res) => {
   }
 
   const residential = buildResidentialLocations(playerRows, req.session.userId);
+  const layout = computeCityLayout(LOCATIONS, residential);
 
   return res.render('city-map', {
     city: CITY,
-    locations: LOCATIONS,
-    residential,
-    housesPerRow: HOUSES_PER_ROW,
-    truncateMapLabel,
+    layout,
+    houseMapLabel,
   });
 };
 
