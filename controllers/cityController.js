@@ -22,11 +22,11 @@ exports.getCityPage = async (req, res) => {
   }
 
   const residential = buildResidentialLocations(playerRows, req.session.userId);
-  const layout = computeCityLayout(LOCATIONS, residential);
+  const cityLayout = computeCityLayout(LOCATIONS, residential);
 
   return res.render('city-map', {
     city: CITY,
-    layout,
+    cityLayout,
     houseMapLabel,
   });
 };

@@ -10,7 +10,7 @@
     <svg
       id="city-map-svg"
       class="block h-auto w-[960px] max-w-none md:w-full md:max-w-full"
-      viewBox="0 0 <%= layout.viewBox.width %> <%= layout.viewBox.height %>"
+      viewBox="0 0 <%= cityLayout.viewBox.width %> <%= cityLayout.viewBox.height %>"
       preserveAspectRatio="xMidYMin meet"
       role="group"
       aria-label="<%= city.name %> map"
@@ -25,7 +25,7 @@
       </defs>
 
       <!-- Night ground -->
-      <rect x="0" y="0" width="<%= layout.viewBox.width %>" height="<%= layout.viewBox.height %>" fill="#070B14" />
+      <rect x="0" y="0" width="<%= cityLayout.viewBox.width %>" height="<%= cityLayout.viewBox.height %>" fill="#070B14" />
 
       <!-- Dim city blocks (decorative urban footprint) -->
       <g fill="#0D1628" stroke="#14223B" stroke-width="1.5">
@@ -103,11 +103,11 @@
       </g>
 
       <!-- District road network + connectors to housing area -->
-      <g fill="none" stroke="#182740" stroke-width="<%= layout.housingArea.roadStroke %>" stroke-linecap="round" stroke-linejoin="round">
+      <g fill="none" stroke="#182740" stroke-width="<%= cityLayout.housingArea.roadStroke %>" stroke-linecap="round" stroke-linejoin="round">
         <!-- Main east-west boulevard -->
         <line x1="0" y1="450" x2="1600" y2="450" />
         <!-- Main north-south avenue reaching South Outpost -->
-        <line x1="<%= layout.housingArea.centralRoadX %>" y1="0" x2="<%= layout.housingArea.centralRoadX %>" y2="<%= layout.southOutpost.y %>" />
+        <line x1="<%= cityLayout.housingArea.centralRoadX %>" y1="0" x2="<%= cityLayout.housingArea.centralRoadX %>" y2="<%= cityLayout.southOutpost.y %>" />
         <!-- Northern avenue -->
         <path d="M300 240 L1050 240 L1300 220" />
         <!-- Southern avenue -->
@@ -118,38 +118,38 @@
         <line x1="1050" y1="240" x2="1070" y2="710" />
         <line x1="1300" y1="220" x2="1330" y2="700" />
         <!-- Connectors joining Downtown to the housing collector road -->
-        <line x1="420" y1="740" x2="420" y2="<%= layout.housingArea.collectorY %>" />
-        <line x1="1070" y1="710" x2="1070" y2="<%= layout.housingArea.collectorY %>" />
-        <line x1="1330" y1="700" x2="1330" y2="<%= layout.housingArea.collectorY %>" />
+        <line x1="420" y1="740" x2="420" y2="<%= cityLayout.housingArea.collectorY %>" />
+        <line x1="1070" y1="710" x2="1070" y2="<%= cityLayout.housingArea.collectorY %>" />
+        <line x1="1330" y1="700" x2="1330" y2="<%= cityLayout.housingArea.collectorY %>" />
         <!-- Housing collector boulevard -->
-        <line x1="<%= layout.housingArea.streetX1 %>" y1="<%= layout.housingArea.collectorY %>" x2="<%= layout.housingArea.streetX2 %>" y2="<%= layout.housingArea.collectorY %>" />
+        <line x1="<%= cityLayout.housingArea.streetX1 %>" y1="<%= cityLayout.housingArea.collectorY %>" x2="<%= cityLayout.housingArea.streetX2 %>" y2="<%= cityLayout.housingArea.collectorY %>" />
       </g>
 
       <!-- Subtle road centerlines -->
       <g fill="none" stroke="#2B4269" stroke-width="2" stroke-dasharray="12 14">
         <line x1="0" y1="450" x2="1600" y2="450" />
-        <line x1="<%= layout.housingArea.centralRoadX %>" y1="0" x2="<%= layout.housingArea.centralRoadX %>" y2="<%= layout.southOutpost.y %>" />
+        <line x1="<%= cityLayout.housingArea.centralRoadX %>" y1="0" x2="<%= cityLayout.housingArea.centralRoadX %>" y2="<%= cityLayout.southOutpost.y %>" />
         <path d="M300 240 L1050 240 L1300 220" />
         <path d="M300 560 L420 740 L800 690 L1070 710 L1330 700" />
         <line x1="300" y1="240" x2="300" y2="560" />
         <line x1="550" y1="240" x2="550" y2="450" />
         <line x1="1050" y1="240" x2="1070" y2="710" />
         <line x1="1300" y1="220" x2="1330" y2="700" />
-        <line x1="420" y1="740" x2="420" y2="<%= layout.housingArea.collectorY %>" />
-        <line x1="1070" y1="710" x2="1070" y2="<%= layout.housingArea.collectorY %>" />
-        <line x1="1330" y1="700" x2="1330" y2="<%= layout.housingArea.collectorY %>" />
-        <line x1="<%= layout.housingArea.streetX1 %>" y1="<%= layout.housingArea.collectorY %>" x2="<%= layout.housingArea.streetX2 %>" y2="<%= layout.housingArea.collectorY %>" />
+        <line x1="420" y1="740" x2="420" y2="<%= cityLayout.housingArea.collectorY %>" />
+        <line x1="1070" y1="710" x2="1070" y2="<%= cityLayout.housingArea.collectorY %>" />
+        <line x1="1330" y1="700" x2="1330" y2="<%= cityLayout.housingArea.collectorY %>" />
+        <line x1="<%= cityLayout.housingArea.streetX1 %>" y1="<%= cityLayout.housingArea.collectorY %>" x2="<%= cityLayout.housingArea.streetX2 %>" y2="<%= cityLayout.housingArea.collectorY %>" />
       </g>
 
       <!-- Housing area horizontal lanes (below each row of 10 houses) -->
-      <% layout.streets.forEach((street) => { %>
+      <% cityLayout.streets.forEach((street) => { %>
         <line
           x1="<%= street.x1 %>"
           y1="<%= street.y %>"
           x2="<%= street.x2 %>"
           y2="<%= street.y %>"
           stroke="#182740"
-          stroke-width="<%= layout.housingArea.streetStroke %>"
+          stroke-width="<%= cityLayout.housingArea.streetStroke %>"
           stroke-linecap="round"
         />
         <line
@@ -167,15 +167,15 @@
       <g fill="none" stroke-width="3" stroke-linecap="round">
         <line x1="0" y1="444" x2="1600" y2="444" stroke="#00F0FF" stroke-opacity="0.7" class="city-car-east" />
         <line x1="0" y1="456" x2="1600" y2="456" stroke="#FF0055" stroke-opacity="0.6" class="city-car-west" />
-        <line x1="794" y1="0" x2="794" y2="<%= layout.southOutpost.y %>" stroke="#00F0FF" stroke-opacity="0.55" class="city-car-south" />
-        <line x1="806" y1="0" x2="806" y2="<%= layout.southOutpost.y %>" stroke="#E2E8F0" stroke-opacity="0.45" class="city-car-north" />
+        <line x1="794" y1="0" x2="794" y2="<%= cityLayout.southOutpost.y %>" stroke="#00F0FF" stroke-opacity="0.55" class="city-car-south" />
+        <line x1="806" y1="0" x2="806" y2="<%= cityLayout.southOutpost.y %>" stroke="#E2E8F0" stroke-opacity="0.45" class="city-car-north" />
       </g>
 
       <!-- Subtle housing district label on the collector boulevard median -->
       <g pointer-events="none">
         <rect
           x="742"
-          y="<%= layout.housingArea.collectorY - 12 %>"
+          y="<%= cityLayout.housingArea.collectorY - 12 %>"
           width="116"
           height="24"
           rx="12"
@@ -185,7 +185,7 @@
         />
         <text
           x="800"
-          y="<%= layout.housingArea.collectorY + 4.5 %>"
+          y="<%= cityLayout.housingArea.collectorY + 4.5 %>"
           text-anchor="middle"
           fill="#94A3B8"
           font-family='"Chakra Petch", sans-serif'
@@ -197,7 +197,7 @@
 
       <!-- Downtown location markers -->
       <g id="city-markers">
-        <% layout.downtown.forEach((loc) => {
+        <% cityLayout.downtown.forEach((loc) => {
           const isOpen = loc.status === 'open';
           const isDuel = loc.engine === 'DUEL';
           const labelY = loc.id === 'outpost-south' ? -50 : 56;
@@ -336,7 +336,7 @@
 
       <!-- Housing markers (10 per row, 5 west + 5 east of the north-south road) -->
       <g id="house-markers">
-        <% layout.houses.forEach((loc) => {
+        <% cityLayout.houses.forEach((loc) => {
           const isHome = loc.kind === 'home';
           const isAi = loc.kind === 'ai-house';
           const isPlayer = loc.kind === 'player-house';
@@ -496,7 +496,7 @@
         <div>
           <h3 class="font-display text-sm font-semibold tracking-wide text-white">City</h3>
           <div class="mt-2 space-y-1.5">
-            <% layout.downtown.forEach((loc) => {
+            <% cityLayout.downtown.forEach((loc) => {
               let dotClass = 'bg-[#162238] ring-1 ring-[#00F0FF]/70';
               if (loc.status === 'open') dotClass = 'bg-[#00F0FF]';
               else if (loc.engine === 'DUEL') dotClass = 'bg-[#FF0055]';
@@ -517,7 +517,7 @@
         <div>
           <h3 class="font-display text-sm font-semibold tracking-wide text-white">Houses</h3>
           <div class="mt-2 space-y-1.5">
-            <% layout.houses.forEach((loc) => {
+            <% cityLayout.houses.forEach((loc) => {
               const isAi = loc.kind === 'ai-house';
               let dotClass = 'bg-[#162238] ring-1 ring-[#00F0FF]/70';
               if (loc.kind === 'home') dotClass = 'bg-[#00FF66]';
@@ -544,5 +544,5 @@
   </aside>
 </div>
 
-<script id="city-locations-data" type="application/json"><%- JSON.stringify({ viewBox: layout.viewBox, downtown: layout.downtown, houses: layout.houses }).replace(/</g, '\\u003c') %></script>
+<script id="city-locations-data" type="application/json"><%- JSON.stringify({ viewBox: cityLayout.viewBox, downtown: cityLayout.downtown, houses: cityLayout.houses }).replace(/</g, '\\u003c') %></script>
 <script src="/js/citymap.js" defer></script>
