@@ -1,13 +1,8 @@
 const { hashSeed, createRng, randRange } = require('./colonies');
 const { buildRoadGraph } = require('./roadGraph');
+const { CITIES, getCity, getNeighbour } = require('./worldMap');
 
-const TOWNS = [
-  'Claude Town',
-  'Gemini Town',
-  'Anti Gravity Land',
-  'Darbhanga',
-  'Omchester',
-];
+const TOWNS = CITIES.map((c) => c.name);
 
 const DIRECTIONS = ['N', 'E', 'S', 'W'];
 
@@ -83,6 +78,15 @@ function normalizeCityKey(name) {
 }
 
 function getNextTownNames(cityName) {
+  const city = getCity(cityName);
+  if (city) {
+    return {
+      N: getNeighbour(city.id, 'N').name,
+      E: getNeighbour(city.id, 'E').name,
+      S: getNeighbour(city.id, 'S').name,
+      W: getNeighbour(city.id, 'W').name,
+    };
+  }
   const key = normalizeCityKey(cityName);
   const others = TOWNS.filter((t) => normalizeCityKey(t) !== key);
   return {

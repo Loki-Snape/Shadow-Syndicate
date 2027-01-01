@@ -97,31 +97,32 @@ test('railway module never uses Math.random or Date', () => {
   assert.equal(/\bDate\b/.test(src), false, 'railway.js must not use Date');
 });
 
-test('getNextTownNames lists the other four towns in exact N, E, S, W order', () => {
+test('getNextTownNames uses worldMap neighbours in N, E, S, W order', () => {
   assert.deepEqual(TOWNS, [
-    'Claude Town',
-    'Gemini Town',
     'Anti Gravity Land',
+    'Gemini Town',
+    'Kernel Harbour',
     'Darbhanga',
+    'Claude Town',
     'Omchester',
   ]);
   assert.deepEqual(getNextTownNames('Claude Town'), {
     N: 'Gemini Town',
-    E: 'Anti Gravity Land',
-    S: 'Darbhanga',
-    W: 'Omchester',
+    E: 'Omchester',
+    S: 'BIHAR',
+    W: 'Darbhanga',
   });
   assert.deepEqual(getNextTownNames('Gemini Town'), {
-    N: 'Claude Town',
-    E: 'Anti Gravity Land',
-    S: 'Darbhanga',
-    W: 'Omchester',
+    N: 'Jaicity',
+    E: 'Kernel Harbour',
+    S: 'Claude Town',
+    W: 'Anti Gravity Land',
   });
   assert.deepEqual(getNextTownNames('Omchester'), {
-    N: 'Claude Town',
-    E: 'Gemini Town',
-    S: 'Anti Gravity Land',
-    W: 'Darbhanga',
+    N: 'Kernel Harbour',
+    E: 'United Hubs of Git',
+    S: 'BIHAR',
+    W: 'Claude Town',
   });
   assert.deepEqual(getNextTownNames('claude-town'), getNextTownNames('Claude Town'));
 });
@@ -356,9 +357,9 @@ test('city-map.ejs renders elevated railway and trains above cars, below icons/l
   assert.ok(html.includes('city-rail-bridge'));
   assert.ok(html.includes('data-label-kind="rail-town"'));
   assert.ok(html.includes('Gemini Town'));
-  assert.ok(html.includes('Anti Gravity Land'));
-  assert.ok(html.includes('Darbhanga'));
   assert.ok(html.includes('Omchester'));
+  assert.ok(html.includes('BIHAR'));
+  assert.ok(html.includes('Darbhanga'));
   assert.ok(html.includes('src="/js/trainSim.js" defer'));
   assert.ok(html.includes('src="/js/citytrains.js" defer'));
 });
