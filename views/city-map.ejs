@@ -341,6 +341,77 @@
         <% }) %>
       </g>
 
+      <!-- Elevated railway tracks and bridges (above cars, roads, and river; below icons and labels) -->
+      <% if (typeof railway !== 'undefined' && railway && Array.isArray(railway.tracks)) { %>
+        <g id="city-railway" pointer-events="none" aria-hidden="true">
+          <!-- Elevated viaduct drop shadow -->
+          <g fill="none" stroke="#020409" stroke-opacity="0.52" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" transform="translate(2.5,5.5)">
+            <% railway.tracks.forEach((track) => { %>
+              <path d="<%= track.path %>" />
+            <% }) %>
+          </g>
+
+          <!-- Elevated viaduct deck girders -->
+          <g fill="none" stroke="#223552" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+            <% railway.tracks.forEach((track) => { %>
+              <path d="<%= track.path %>" />
+            <% }) %>
+          </g>
+          <g fill="none" stroke="#0F192B" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round">
+            <% railway.tracks.forEach((track) => { %>
+              <path d="<%= track.path %>" />
+            <% }) %>
+          </g>
+
+          <!-- Sleepers / ties -->
+          <g fill="none" stroke="#2A4063" stroke-width="9" stroke-dasharray="2.4 6.2" stroke-linecap="butt" stroke-linejoin="round">
+            <% railway.tracks.forEach((track) => { %>
+              <path d="<%= track.path %>" />
+            <% }) %>
+          </g>
+
+          <!-- Rail line and subtle cyan guide rail -->
+          <g fill="none" stroke="#64748B" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.55">
+            <% railway.tracks.forEach((track) => { %>
+              <path d="<%= track.path %>" />
+            <% }) %>
+          </g>
+          <g fill="none" stroke="#00F0FF" stroke-opacity="0.38" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+            <% railway.tracks.forEach((track) => { %>
+              <path d="<%= track.path %>" />
+            <% }) %>
+          </g>
+
+          <!-- Visible bridges over roads and the river -->
+          <% (railway.bridges || []).forEach((bridge) => {
+            const isRiver = bridge.kind === 'river';
+            const edgeColor = isRiver ? '#00F0FF' : '#4E6F96';
+            const deckW = isRiver ? 22 : 18.5;
+            const firstPt = bridge.points[0];
+            const lastPt = bridge.points[bridge.points.length - 1];
+            const secondPt = bridge.points[1] || lastPt;
+            const prevLastPt = bridge.points[bridge.points.length - 2] || firstPt;
+            const startAng = Math.atan2(secondPt.y - firstPt.y, secondPt.x - firstPt.x) * 180 / Math.PI;
+            const endAng = Math.atan2(lastPt.y - prevLastPt.y, lastPt.x - prevLastPt.x) * 180 / Math.PI;
+          %>
+            <g class="city-rail-bridge" data-bridge-kind="<%= bridge.kind %>">
+              <path d="<%= bridge.path %>" fill="none" stroke="#020409" stroke-opacity="0.68" stroke-width="<%= deckW + 4 %>" stroke-linecap="butt" stroke-linejoin="round" transform="translate(3,6)" />
+              <path d="<%= bridge.path %>" fill="none" stroke="<%= edgeColor %>" stroke-opacity="<%= isRiver ? '0.8' : '0.7' %>" stroke-width="<%= deckW %>" stroke-linecap="butt" stroke-linejoin="round" />
+              <path d="<%= bridge.path %>" fill="none" stroke="#122136" stroke-width="<%= deckW - 4.5 %>" stroke-linecap="butt" stroke-linejoin="round" />
+              <path d="<%= bridge.path %>" fill="none" stroke="<%= edgeColor %>" stroke-opacity="0.32" stroke-width="<%= deckW - 3 %>" stroke-dasharray="2.5 8.5" stroke-linecap="butt" stroke-linejoin="round" />
+              <path d="<%= bridge.path %>" fill="none" stroke="#64748B" stroke-width="4.4" stroke-linecap="butt" stroke-linejoin="round" opacity="0.65" />
+              <path d="<%= bridge.path %>" fill="none" stroke="#00F0FF" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="butt" stroke-linejoin="round" />
+              <!-- Bridge abutments -->
+              <rect x="-2.2" y="<%= -deckW / 2 - 2 %>" width="4.4" height="<%= deckW + 4 %>" rx="1" fill="#334155" stroke="<%= edgeColor %>" stroke-width="0.9" transform="translate(<%= firstPt.x %>,<%= firstPt.y %>) rotate(<%= startAng.toFixed(1) %>)" />
+              <rect x="-2.2" y="<%= -deckW / 2 - 2 %>" width="4.4" height="<%= deckW + 4 %>" rx="1" fill="#334155" stroke="<%= edgeColor %>" stroke-width="0.9" transform="translate(<%= lastPt.x %>,<%= lastPt.y %>) rotate(<%= endAng.toFixed(1) %>)" />
+            </g>
+          <% }) %>
+        </g>
+
+        <!-- Moving elevated trains (above cars; below icons and labels; ignores pointer events) -->
+        <g id="city-trains" pointer-events="none" aria-hidden="true"></g>
+      <% } %>
+
       <!-- Downtown & Outpost markers (icons only; crisp zoom-scaled labels in label layer below) -->
       <g id="city-markers">
         <% cityLayout.downtown.forEach((loc) => {
@@ -697,6 +768,47 @@
             ><%= colony.name %></text>
           </g>
         <% }) %>
+        <!-- Next-town labels at the 4 railway track ends -->
+        <% if (typeof railway !== 'undefined' && railway && Array.isArray(railway.labels)) {
+          railway.labels.forEach((lbl) => {
+            const pillW = Math.max(108, Math.round(lbl.text.length * 8.2 + 28));
+        %>
+          <g
+            class="map-label"
+            data-label-kind="rail-town"
+            data-label-id="rail-<%= lbl.direction %>"
+            data-label-x="<%= lbl.x %>"
+            data-label-y="<%= lbl.y %>"
+            data-label-offset-y="0"
+            data-label-angle="0"
+            data-label-chars="<%= lbl.chars %>"
+            transform="translate(<%= lbl.x %>,<%= lbl.y %>)"
+          >
+            <rect
+              x="<%= -pillW / 2 %>"
+              y="-13"
+              width="<%= pillW %>"
+              height="26"
+              rx="13"
+              fill="#0E1626"
+              fill-opacity="0.96"
+              stroke="#00F0FF"
+              stroke-opacity="0.72"
+              stroke-width="1.6"
+            />
+            <text
+              x="0"
+              y="5"
+              text-anchor="middle"
+              fill="#00F0FF"
+              font-family='"Chakra Petch", sans-serif'
+              font-size="13.5"
+              font-weight="600"
+              letter-spacing="0.03em"
+            ><%= lbl.text %></text>
+          </g>
+        <% });
+        } %>
       </g>
     </svg>
 
@@ -851,6 +963,11 @@
 
 <script id="city-locations-data" type="application/json"><%- JSON.stringify({ viewBox: cityLayout.viewBox, center: cityLayout.center, downtown: cityLayout.downtown, houses: cityLayout.houses }).replace(/</g, '\\u003c') %></script>
 <script id="city-road-graph-data" type="application/json"><%- JSON.stringify({ nodes: roadGraph.nodes, edges: roadGraph.edges }).replace(/</g, '\\u003c') %></script>
+<% if (typeof railway !== 'undefined' && railway && Array.isArray(railway.tracks)) { %>
+<script id="city-railway-data" type="application/json"><%- JSON.stringify({ tracks: railway.tracks.map((t) => ({ direction: t.direction, town: t.town, points: t.points })) }).replace(/</g, '\\u003c') %></script>
+<% } %>
 <script src="/js/citymap.js" defer></script>
 <script src="/js/trafficSim.js" defer></script>
 <script src="/js/citytraffic.js" defer></script>
+<script src="/js/trainSim.js" defer></script>
+<script src="/js/citytrains.js" defer></script>

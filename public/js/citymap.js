@@ -151,10 +151,11 @@
 
     const priorityOf = function (entry) {
       if (entry.id && entry.id === selectedId) return 0;
-      if (entry.kind === 'colony') return 1;
-      if (entry.kind === 'downtown') return 2;
-      if (entry.kind === 'house') return 3;
-      return 4;
+      if (entry.kind === 'rail-town') return 1;
+      if (entry.kind === 'colony') return 2;
+      if (entry.kind === 'downtown') return 3;
+      if (entry.kind === 'house') return 4;
+      return 5;
     };
 
     const sorted = labelEntries.slice().sort(function (a, b) {
@@ -173,9 +174,9 @@
         return;
       }
 
-      const charW = entry.kind === 'colony' ? 8.3 : entry.kind === 'street' ? 6.8 : 7.2;
-      const boxW = Math.max(52, entry.chars * charW + (entry.kind === 'colony' || entry.kind === 'street' ? 24 : 8));
-      const boxH = entry.kind === 'colony' ? 24 : 18;
+      const charW = entry.kind === 'colony' ? 8.3 : entry.kind === 'rail-town' ? 8.2 : entry.kind === 'street' ? 6.8 : 7.2;
+      const boxW = Math.max(52, entry.chars * charW + (entry.kind === 'colony' || entry.kind === 'rail-town' || entry.kind === 'street' ? 24 : 8));
+      const boxH = entry.kind === 'colony' || entry.kind === 'rail-town' ? 26 : 18;
       const box = {
         left: sx - boxW / 2,
         right: sx + boxW / 2,

@@ -8,6 +8,7 @@ const {
 } = require('../game/world/residential');
 const { computeCityLayout } = require('../game/world/mapLayout');
 const { buildRoadGraph } = require('../game/world/roadGraph');
+const { buildRailway } = require('../game/world/railway');
 
 const PREVIEW_ID_RE = /^[a-z0-9-]{1,30}$/;
 
@@ -49,11 +50,13 @@ exports.getCityPage = async (req, res) => {
   const residential = buildResidentialLocations(playerRows, req.session.userId);
   const cityLayout = computeCityLayout(LOCATIONS, residential, layoutSeed);
   const roadGraph = buildRoadGraph(cityLayout);
+  const railway = buildRailway(cityLayout, layoutSeed, { roadGraph });
 
   return res.render('city-map', {
     city: cityMeta,
     cityLayout,
     roadGraph,
+    railway,
     houseMapLabel,
   });
 };
