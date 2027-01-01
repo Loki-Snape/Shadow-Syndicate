@@ -2,6 +2,9 @@ const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const { STARTING_CREDITS } = require('../config/game');
 const hints = require('../config/hints');
+const { pickHomeCity } = require('../game/world/assignCity');
+
+const HOME_CITY_LOCK_KEY = 948271001;
 
 const USERNAME_REGEX = /^[A-Za-z0-9_]+$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,12 +70,42 @@ exports.postRegister = async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    const newUser = await db.query(
-      'INSERT INTO users (username, email, password_hash, credits) VALUES ($1, $2, $3, $4) RETURNING id, username',
-      [trimmedUsername, trimmedEmail, hashedPassword, STARTING_CREDITS]
-    );
+    const client = await db.pool.connect();
+    let user;
+    let inTransaction = false;
+    try {
+      await client.query('BEGIN');
+      inTransaction = true;
+      await client.query('SELECT pg_advisory_xact_lock($1)', [HOME_CITY_LOCK_KEY]);
 
-    const user = newUser.rows[0];
+      const countsResult = await client.query(
+        'SELECT home_city, COUNT(*) AS count FROM users GROUP BY home_city'
+      );
+      const countsByCityId = {};
+      for (const row of countsResult.rows) {
+        if (row && typeof row.home_city === 'string') {
+          countsByCityId[row.home_city] = row.count;
+        }
+      }
+      const homeCity = pickHomeCity(countsByCityId);
+
+      const newUser = await client.query(
+        'INSERT INTO users (username, email, password_hash, credits, home_city) VALUES ($1, $2, $3, $4, $5) RETURNING id, username, home_city',
+        [trimmedUsername, trimmedEmail, hashedPassword, STARTING_CREDITS, homeCity]
+      );
+
+      await client.query('COMMIT');
+      inTransaction = false;
+      user = newUser.rows[0];
+    } catch (txErr) {
+      if (inTransaction) {
+        await client.query('ROLLBACK').catch(() => {});
+      }
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
     return req.session.regenerate((regenErr) => {
       if (regenErr) {
         console.error('Session regeneration error:', regenErr);
